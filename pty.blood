@@ -1,0 +1,113 @@
+namespace boltterm
+
+// Darwin arm64. The two variadic calls must put their final argument on
+// the stack. Never send an untrusted command to a parent shell.
+@repr(C)
+@derive(Copy)
+priv struct WindowSize { rows:u16, cols:u16, px:u16=0, py:u16=0 }
+
+priv extern service Pty {
+    fn poll(mut item:Watch,count:u32,timeout:i32) -> i32 = "poll"
+    fn fork(mut master:i32, name:u64, termios:u64, size:WindowSize) -> i32 = "forkpty"
+    fn change(path:std.ffi.CStr) -> i32 = "chdir"
+    fn exec(path:std.ffi.CStr,@ptr args:[u64]) -> i32 = "execv"
+    fn exit(code:i32) = "_exit"
+    fn flags(fd:i32,op:i32,...value:i32) -> i32 = "fcntl"
+    fn resize(fd:i32,request:u64,...mut size:WindowSize) -> i32 = "ioctl"
+    fn read(fd:i32,@ptr mut bytes:[u8],count:u64) -> i64 fails { std.os.Errno } = "read"
+    fn write(fd:i32,@ptr bytes:[u8],count:u64) -> i64 fails { std.os.Errno } = "write"
+    fn close(fd:i32) -> i32 = "close"
+    fn wait(pid:i32,mut status:i32,flags:i32) -> i32 = "waitpid"
+    fn kill(pid:i32,sig:i32) -> i32 = "kill"
+    fn env(key:std.ffi.CStr,value:std.ffi.CStr,overwrite:i32) -> i32 = "setenv"
+    fn unset(key:std.ffi.CStr) -> i32 = "unsetenv"
+}
+
+priv struct Shell {
+    fd:i32, pid:i32, queue:std.bytes.Bytes, sent:u64=0, eof:bool=false
+}
+
+priv fn spawn(dir:str,args:Vec<str>,cols:u64,rows:u64) -> Option<Shell> needs { Pty,std.mem.Arena } {
+    let cwd=std.ffi.CStr.from_str(dir) ?? return .None
+    let exe=c"/bin/zsh"
+    let argv:Vec<u64>=[c"zsh".as_ptr()]
+    for arg in args { argv.push((std.ffi.CStr.from_str(arg) ?? return .None).as_ptr()) }
+    argv.push(0)
+    let size=WindowSize { rows:rows.to_u16(),cols:cols.to_u16() }
+    let fd:i32= -1
+    let pid=Pty.fork(mut fd,0,0,size)
+    if pid<0 { return .None }
+    if pid==0 {
+        // Only async-signal-safe operations between fork and exec. All
+        // argv storage was prepared before the process split.
+        if Pty.change(cwd)==0 { let _=Pty.exec(exe,argv) }
+        Pty.exit(126)
+    }
+    if Pty.flags(fd,2,1)<0 || Pty.flags(fd,4,4)<0 {
+        let _=Pty.close(fd)
+        let _=Pty.kill(pid,1)
+        return .None
+    }
+    .Some(Shell { fd:fd,pid:pid,queue:std.bytes.Bytes.new() })
+}
+priv fn resize_pty(sh:Shell,cols:u64,rows:u64) -> bool needs { Pty } {
+    let size=WindowSize {rows:rows.to_u16(),cols:cols.to_u16()}
+    Pty.resize(sh.fd,0x80087467,mut size)==0
+}
+priv fn flush(mut sh:Shell) needs { Pty } {
+    while sh.sent<sh.queue.len() && !sh.eof {
+        let remain=sh.queue.view_of()[sh.sent..sh.queue.len()]
+        let wrote=Pty.write(sh.fd,remain,remain.len()) ?? return
+        if wrote==0 { return }
+        sh.sent+=wrote.to_u64()
+    }
+    sh.sent=0
+    sh.queue.clear()
+}
+priv fn send(mut sh:Shell,data:[u8]) needs { Pty } {
+    if sh.eof || data.is_empty() { return }
+    if sh.sent>0 { sh.queue.consume(sh.sent); sh.sent=0 }
+    sh.queue.push_bytes(data)
+    flush(mut sh)
+}
+priv fn receive(mut sh:Shell,mut buf:[u8]) -> u64 needs { Pty } {
+    if sh.eof { return 0 }
+    let n=try { Pty.read(sh.fd,mut buf,buf.len())? } catch {
+        std.os.Errno { code } => {
+            if code!=35 && code!=4 { sh.eof=true }
+            return 0
+        },
+    }
+    if n==0 { sh.eof=true }
+    n.to_u64()
+}
+priv fn detach(mut sh:Shell) needs { Pty } {
+    if sh.fd<0 { return }
+    let _=Pty.close(sh.fd)
+    sh.fd= -1
+    sh.eof=true
+    let status:i32=0
+    if Pty.wait(sh.pid,mut status,1)==0 { let _=Pty.kill(sh.pid,1) }
+}
+test "zsh owns a real TTY and sees the new dimensions" {
+    provide { Pty,std.sys.Host,std.mem.Arena } {
+        let sh=spawn("/tmp",["-dfc","test -t 0 && test -t 1 && read x && print -r -- $$x && /bin/stty size"],80,24) ?? { assert false; return }
+        assert resize_pty(sh,121,39)
+        send(mut sh,"BoltTerm-ok\n")
+        let data=std.bytes.Bytes.new()
+        let buf:[u8;4096]=[0;4096]
+        let start=std.sys.Clock.now()
+        while !sh.eof && std.sys.Clock.now()-start<3000000000 {
+            let n=receive(mut sh,mut buf)
+            if n==0 { let watcher=Watch {fd:sh.fd}; let _=Pty.poll(mut watcher,1,200) }
+            else { data.push_bytes(buf[0..n]) }
+        }
+        detach(mut sh)
+        let out=data.to_str()?
+        assert out.contains("BoltTerm-ok") && out.contains("39 121")
+    }
+}
+
+@repr(C)
+@derive(Copy)
+priv struct Watch { fd:i32, events:i16=1, returned:i16=0 }
