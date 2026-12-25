@@ -189,6 +189,15 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
     finish_frame()
 }
 
+priv fn output_events(mut d:Desk,t:u64,k:u64,prompts:u64,now:u64) {
+    if d.tabs[t].panes[k].s.prompt_count!=prompts { d.chrome=true }
+    if d.tabs[t].panes[k].s.bell {
+        d.tabs[t].panes[k].s.bell=false
+        d.flash=now+200000000
+        d.chrome=true
+    }
+}
+
 priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Clock } {
     let any=false
     let t=d.tabs.len()
@@ -201,12 +210,7 @@ priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Cloc
             let n=drain_pane(mut d.tabs[t].panes[k],mut buf,t==d.active && k==d.tabs[t].focus)
             if n>0 {
                 any=true
-                if d.tabs[t].panes[k].s.prompt_count!=prompts { d.chrome=true }
-                if d.tabs[t].panes[k].s.bell {
-                    d.tabs[t].panes[k].s.bell=false
-                    d.flash=now+200000000
-                    d.chrome=true
-                }
+                output_events(mut d,t,k,prompts,now)
             }
             if d.tabs[t].panes[k].shell.eof { close_pane(mut d,t,k) }
         }
@@ -288,7 +292,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
                 std.tasks.Task.join_ok(move task)
             }
             if d.quit { break }
-            if d.tabs[t].panes[k].s.prompt_count!=before { d.chrome=true }
+            output_events(mut d,t,k,before,now)
         } else if frame { paint(w,mut d,mut sc,mut m,now) }
         if changed && now<events { continue }
         events=now+750000

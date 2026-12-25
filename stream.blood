@@ -85,3 +85,45 @@ test "the display snapshot keeps the visible cells while the live grid advances"
     assert row_text(copy.g.lines[2],copy.suffixes,0,40)=="aλ界é!"
     assert row_text(copy.g.lines[1],copy.suffixes,0,40)=="#63 sample · café"
 }
+
+test "a background decoder returns the complete grid and the correct terminal reply" {
+    provide { Pty,Intake,std.tasks.PoolTasks } {
+        let fds:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut fds)==0
+        defer { let _=Pty.close(fds[0]); let _=Pty.close(fds[1]) }
+        for fd in fds { assert Pty.flags(fd,4,4)==0 }
+        let ch=std.sync.Channel.new<Pane>(1)
+        let pipe=std.sync.Channel.new<Packet>(65)
+        let spare=std.sync.Channel.new<Vec<u8>>(8)
+        defer std.sync.Channel.release(move ch)
+        defer std.sync.Channel.release(move pipe)
+        defer std.sync.Channel.release(move spare)
+        let pane=Pane {shell:Shell {fd:fds[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(64,6,3000),id:1,profile:"test"}
+        let _=ch.send(move pane)
+        let reference=screen(64,6,3000)
+        scope {
+            let task=fork { stream_input(ch,pipe,spare,1) }
+            for k in 0..40u64 {
+                let text=""
+                for j in 0..100u64 {
+                    let id=k*100+j
+                    text.push("line $id .. \x1b[3${j%8}m stage-$k\x1b[0m · value=${id*101}\r\n")
+                }
+                if k==39 { text.push("end\x07\x1b[6n") }
+                feed(mut reference,text)
+                let bytes=std.bytes.of_str(text)
+                bytes.push(65)
+                let _=pipe.send(Packet {bytes:move bytes,count:text.len()})
+            }
+            let _=pipe.send(Packet {bytes:[],count:0})
+            let ready=std.tasks.Task.join_ok(move task) ?? {assert false; return}
+            let sel=Selection {anchor:0,end:reference.g.w*reference.g.lines.len()}
+            assert copy_range(ready.s,sel)==copy_range(reference,sel)
+            assert ready.s.g.scrolls==reference.g.scrolls && ready.s.bell && ready.dirty
+            assert ready.s.answer.is_empty() && ready.s.g.lines.len()==3006
+            let reply:[u8;32]=[0;32]
+            let n=Intake.read(fds[1],mut reply,32)
+            assert n>0 && std.text.from_utf8_slice(reply[0..n.to_u64()])?==reference.answer.to_str()?
+        }
+    }
+}
