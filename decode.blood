@@ -143,3 +143,20 @@ test "bad UTF-8 is replaced without eating subsequent text" {
     feed(mut s,[226u8,65,255,66])
     assert row_text(s.g.lines[0],s.suffixes,0,4)=="�A�B"
 }
+
+test "bytewise malformed input and resize storms stay in bounds" {
+    let s=screen(37,9,24)
+    let seed:u64=112358
+    for j in 0..1200u64 {
+        seed=(seed*48271)%2147483647
+        let b=(seed%256).to_u8()
+        feed(mut s,[b])
+        if j%11==0 { feed(mut s,"\x1b[99999;1H界\r\n\x1b[?25h") }
+        if j%17==0 { fit(mut s,4+seed%83,2+seed%14) }
+        if j%23==0 { feed(mut s,"\x1b[?1049h\x1b[2J\x1b[?1049l") }
+        if j%29==0 { feed(mut s,"\x1b[1;3r\x1b[L\x1b[M\x1b[0r") }
+        assert s.g.x<s.g.w && s.g.y<s.g.h && s.g.lines.len()>=s.g.h
+        assert s.g.lines.len()<=s.g.cap
+        for row in s.g.lines { assert row.used<=s.g.w && row.cells.len()==s.g.w }
+    }
+}
