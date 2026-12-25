@@ -2,7 +2,7 @@ namespace boltterm
 
 // A deterministic AppKit/PTY journey. Invoked by tests/desktop.zsh in a
 // throwaway home. Test events go directly to this process, never the OS.
-priv fn press(w:Window,mut d:Desk,m:Metrics,code:u16,flags:u64,text:str) needs { Mac,Pty,std.sys.Fs } {
+priv fn press(w:Window,mut d:Desk,m:Metrics,code:u16,flags:u64,text:str) needs { Menu,Mac,Pty,std.sys.Fs } {
     let ev=Mac.synthetic(Mac.events(),10,Point {x:0.0,y:0.0},flags,0.0,Mac.number(w.win),0,ns(text),ns(text),0,code)
     let _=handle(w,mut d,ev,m)
 }
@@ -36,9 +36,10 @@ priv fn await_prompt(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,n:u64,needle
     false
 }
 
-priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Draw,Mac,Pty,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Menu,Draw,Mac,Pty,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     if std.sys.Env.var("BOLTTERM_QA")!=.Some("1") || !std.sys.Fs.exists("${d.paths.home}/.boltterm-test-home")? { return 2 }
     let w=window()
+    menu_bar(w.app)
     let m=metrics(d.size,Mac.scale(w.win))
     defer release_metrics(m)
     let sc=scene(w,d)

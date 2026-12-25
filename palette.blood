@@ -7,20 +7,21 @@ priv fn action_name(n:u64) -> str {
         7=>"New tab · Fast",8=>"Switch pane",9=>"Jump to previous prompt",10=>"Jump to next prompt",
         11=>"Clear screen and scrollback",12=>"Increase font size",13=>"Decrease font size",
         14=>"Reset font size",15=>"Copy selection",16=>"Paste",17=>"Toggle full screen",
-        18=>"Close pane or tab",19=>"Quit BoltTerm", _=>"",
+        18=>"Close pane or tab",19=>"Quit BoltTerm",20=>"Command palette",21=>"Select all", _=>"",
     }
 }
 priv fn action_key(n:u64) -> str {
     match n {
         0=>"⌘ T",1=>"⌘ D",2=>"⇧ ⌘ D",3=>"⌘ F",4=>"⌃ R",5=>"⇧ ⌘ T",6=>"⌥ ⌘ T",
         8=>"⌘ ]",9=>"⌘ ↑",10=>"⌘ ↓",11=>"⌘ K",12=>"⌘ +",13=>"⌘ −",14=>"⌘ 0",
-        15=>"⌘ C",16=>"⌘ V",17=>"⌃ ⌘ F",18=>"⌘ W",19=>"⌘ Q",_=>"",
+        15=>"⌘ C",16=>"⌘ V",17=>"⌃ ⌘ F",18=>"⌘ W",19=>"⌘ Q",20=>"⌘ P",21=>"⌘ A",_=>"",
     }
 }
 priv fn choices(text:str) -> Vec<u64> {
     let result:Vec<u64>=[]
     let words=std.text.split_whitespace(std.text.ascii_lower_str(text))
-    for i in 0..20u64 {
+    for i in 0..22u64 {
+        if i==20 { continue }
         let name=std.text.ascii_lower_str(action_name(i))
         let hit=for word in words { if !name.contains(word) { break false } } else { true }
         if hit { result.push(i) }
@@ -97,6 +98,12 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
         17 => Mac.full(w.win,w.app),
         18 => request_close(mut d,t,k),
         19 => request_quit(mut d),
+        20 => { d.mode=2 },
+        21 => {
+            let len=d.tabs[t].panes[k].s.g.lines.len()*d.tabs[t].panes[k].s.g.w
+            d.tabs[t].panes[k].sel=Selection {anchor:0,end:len}
+            d.tabs[t].panes[k].dirty=true
+        },
         _=>{},
     }
 }

@@ -90,8 +90,13 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     true
 }
 
-priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
+priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    if kind==15 && Menu.subtype(ev)==2138 {
+        let n=Menu.value(ev)
+        if n>=0 && n<=21 { action(w,mut d,m,n.to_u64()) }
+        return false
+    }
     if d.mode==2 {
         if kind==15 { return false }
         if kind==10 { palette_key(w,mut d,m,ev); return false }
@@ -182,13 +187,14 @@ priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Cloc
     any
 }
 
-priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     let profile=d.profile.clone()
     let cols=if d.cols!=0 { d.cols } else { 124u64 }
     let rows=if d.rows!=0 { d.rows } else { 29u64 }
     if !spawn_pane(mut d,false,false,profile,cmd,cols,rows) { std.sys.Stdio.eprintln("Could not open a PTY for this profile."); return 1 }
     defer shutdown(mut d)
     let w=window()
+    menu_bar(w.app)
     let m=metrics(d.size,Mac.scale(w.win))
     defer release_metrics(m)
     if d.cols!=0 {

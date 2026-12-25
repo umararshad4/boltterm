@@ -47,7 +47,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
     let home=std.sys.Env.var("HOME") ?? return 2
     let original=std.sys.Env.var("ZDOTDIR") ?? ""
     let paths=Paths {root:move root,home:home.clone(),original:move original}
-    provide { Pty,Mac,Draw } {
+    provide { Pty,Mac,Draw,Menu } {
         if !shell_env(profile,paths) { std.sys.Stdio.eprintln("Could not load a supported profile or state directory."); return 2 }
         if a.get_cloned(0)==.Some("--probe") { return probe(home,profile)? }
         let pool=Mac.make(Mac.pool())

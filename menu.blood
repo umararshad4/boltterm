@@ -1,0 +1,92 @@
+namespace boltterm
+
+// Route menu selections onto the ordinary event loop rather than calling
+// into a borrowed workspace from an Objective-C callback.
+priv extern service Menu {
+    @objc_class("NSObject") fn object() -> Obj
+    @objc_class("NSMenu") fn menus() -> Obj
+    @objc_class("NSMenuItem") fn items() -> Obj
+    @objc("addItem:") fn insert(o:Obj,item:Obj)
+    @objc("setSubmenu:") fn submenu(o:Obj,sub:Obj)
+    @objc("setMainMenu:") fn main(o:Obj,menu:Obj)
+    @objc("addItemWithTitle:action:keyEquivalent:") fn add(o:Obj,title:Obj,sel:u64,key:Obj) -> Obj
+    @objc("setKeyEquivalentModifierMask:") fn flags(o:Obj,n:u64)
+    @objc("setTarget:") fn target(o:Obj,item:Obj)
+    @objc("setTag:") fn set_tag(o:Obj,id:i64)
+    @objc("tag") fn tag(o:Obj) -> i64
+    @objc("subtype") fn subtype(o:Obj) -> i16
+    @objc("data1") fn value(o:Obj) -> i64
+    @objc("separatorItem") fn separator(c:Obj) -> Obj
+    @c_symbol("boltterm_menu") fn callback() -> std.ffi.CFn<fn(u64,u64,u64) -> ()>
+    fn selector(name:std.ffi.CStr) -> u64 = "sel_registerName"
+    fn allocate(base:Obj,name:std.ffi.CStr,size:u64) -> u64 = "objc_allocateClassPair"
+    fn add_method(cls:u64,selector:u64,imp:u64,encoding:std.ffi.CStr) -> i8 = "class_addMethod"
+    fn register(cls:u64) = "objc_registerClassPair"
+}
+@c_fn("boltterm_menu")
+pub fn menu_callback(_this:u64,_sel:u64,sender:u64) {
+    provide { Mac,Menu } {
+        let id=Menu.tag(Obj {raw:sender})
+        let event=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,2138,id,0)
+        Mac.post(Mac.shared(Mac.application()),event,0)
+    }
+}
+priv fn submenu(parent:Obj,title:str) -> Obj needs { Mac,Menu } {
+    let item=Mac.make(Menu.items())
+    let group=Mac.make(Menu.menus())
+    Mac.title(group,ns(title))
+    Mac.title(item,ns(title))
+    Menu.insert(parent,item)
+    Menu.submenu(item,group)
+    Mac.release(item); Mac.release(group)
+    group
+}
+priv fn menu_item(group:Obj,target:Obj,id:u64,key:str,flags:u64) needs { Menu,Mac } {
+    let item=Menu.add(group,ns(action_name(id)),Menu.selector(c"invoke:"),ns(key))
+    Menu.set_tag(item,id.to_i64())
+    Menu.target(item,target)
+    Menu.flags(item,flags)
+}
+priv fn menu_bar(app:Obj) needs { Mac,Menu } {
+    let cls=Menu.allocate(Menu.object(),c"BoltTermMenuTarget",0)
+    if cls==0 { return }
+    if Menu.add_method(cls,Menu.selector(c"invoke:"),Menu.callback().raw(),c"v@:@")==0 { return }
+    Menu.register(cls)
+    // Menu items hold a weak target. Keep the single target for process lifetime.
+    let target=Mac.make(Obj {raw:cls})
+    let main=Mac.make(Menu.menus())
+    let first=submenu(main,"BoltTerm")
+    let _=Menu.add(first,ns("About BoltTerm"),Menu.selector(c"orderFrontStandardAboutPanel:"),ns(""))
+    Menu.insert(first,Menu.separator(Menu.items()))
+    menu_item(first,target,20,"p",CMD)
+    let _=Menu.add(first,ns("Hide BoltTerm"),Menu.selector(c"hide:"),ns("h"))
+    menu_item(first,target,19,"q",CMD)
+    let sessions=submenu(main,"Shell")
+    menu_item(sessions,target,0,"t",CMD)
+    menu_item(sessions,target,7,"",0)
+    menu_item(sessions,target,5,"t",CMD|SHIFT)
+    menu_item(sessions,target,6,"t",CMD|ALT)
+    Menu.insert(sessions,Menu.separator(Menu.items()))
+    menu_item(sessions,target,1,"d",CMD)
+    menu_item(sessions,target,2,"d",CMD|SHIFT)
+    menu_item(sessions,target,8,"]",CMD)
+    menu_item(sessions,target,18,"w",CMD)
+    let edit=submenu(main,"Edit")
+    menu_item(edit,target,15,"c",CMD)
+    menu_item(edit,target,16,"v",CMD)
+    menu_item(edit,target,21,"a",CMD)
+    Menu.insert(edit,Menu.separator(Menu.items()))
+    menu_item(edit,target,3,"f",CMD)
+    menu_item(edit,target,4,"r",CTRL)
+    menu_item(edit,target,11,"k",CMD)
+    let view=submenu(main,"View")
+    menu_item(view,target,12,"=",CMD)
+    menu_item(view,target,13,"-",CMD)
+    menu_item(view,target,14,"0",CMD)
+    Menu.insert(view,Menu.separator(Menu.items()))
+    menu_item(view,target,9,"",0)
+    menu_item(view,target,10,"",0)
+    menu_item(view,target,17,"f",CMD|CTRL)
+    Menu.main(app,main)
+    Mac.release(main)
+}
