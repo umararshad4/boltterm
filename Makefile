@@ -15,3 +15,6 @@ desktop: all
 	/bin/zsh -f tests/desktop.zsh
 package: all
 	/bin/zsh -f package.zsh
+.PHONY: install
+install: package
+	/bin/zsh -f install.zsh
