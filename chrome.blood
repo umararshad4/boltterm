@@ -7,7 +7,8 @@ priv const BRIGHT:u32=0xeff4fa
 
 priv struct Scene {
     top:Canvas,foot:Canvas,views:Vec<Surface>,divider:Option<Canvas>=.None,
-    popup:Option<Canvas>=.None,bars:Vec<Canvas>
+    popup:Option<Canvas>=.None,bars:Vec<Canvas>,
+    height:f64=0.0,size:f64=0.0,scale:f64=0.0,split:f64=0.0,stacked:bool=false
 }
 priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
     let top=canvas(ui.root,Rect {x:0.0,y:d.h-TOP,w:d.w,h:TOP},d.scale)
@@ -23,10 +24,19 @@ priv fn release_scene(mut sc:Scene) needs { Draw,Mac } {
 }
 
 priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Draw,Pty } {
-    release_scene(mut sc)
-    sc=scene(ui,d)
     let tab=d.active
     let count=d.tabs[tab].panes.len()
+    // Switching tabs with matching geometry needs a different grid but
+    // can keep the layer tree, bitmaps, scrollbar and snapshot capacity.
+    let reuse=sc.top.width==d.w && sc.height==d.h && sc.size==m.size &&
+        sc.scale==d.scale && sc.bars.len()==count && (count==1 ||
+        sc.stacked==d.tabs[tab].stacked && sc.split==d.tabs[tab].split)
+    if !reuse {
+        release_scene(mut sc)
+        sc=scene(ui,d)
+        sc.height=d.h; sc.size=m.size; sc.scale=d.scale
+        sc.stacked=d.tabs[tab].stacked; sc.split=d.tabs[tab].split
+    }
     for i in 0..count {
         let r=bounds(d,i)
         let w=width_in(r.w,m.cw)
@@ -38,6 +48,7 @@ priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Dr
             d.tabs[tab].panes[i].sel=Selection {}
         }
         d.tabs[tab].panes[i].dirty=true
+        if reuse { continue }
         layout(mut sc.views[i],ui.root,m,d.scale,d.h+TOP-r.y,r.x,w,h)
         let bar=canvas(ui.root,Rect {x:r.x+r.w+2.0,y:d.h-r.y-r.h,w:4.0,h:r.h},d.scale)
         Mac.hide(bar.layer,1)

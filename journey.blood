@@ -142,6 +142,12 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     std.sys.Stdio.write_out("Idle cancellation, alternating focus and simultaneous output passed\n")?
     press(w,mut d,m,17,CMD,"t")
     if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs.len()!=2 { return 16 }
+    let original=sc.views[0].clip.raw
+    press(w,mut d,m,17,CMD,"t")
+    if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs.len()!=3 { return 27 }
+    if sc.views[0].clip.raw!=original || sc.views[0].identity!=d.tabs[2].panes[0].id { return 28 }
+    press(w,mut d,m,13,CMD,"w")
+    if d.tabs.len()!=2 { return 29 }
     press(w,mut d,m,18,CMD,"1")
     if d.active!=0 { return 17 }
     press(w,mut d,m,33,CMD,"[")
