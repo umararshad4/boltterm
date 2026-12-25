@@ -38,3 +38,18 @@ priv fn render_test(visible_window:bool) -> u8 needs { Draw,Mac,std.sys.Stdio,st
     clear_surface(mut view)
     0
 }
+
+priv fn decode_bench() -> u8 needs { std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
+    for text in ["0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde\r\n","\x1b[38;2;116;225;182mINFO\x1b[0m GET /v1/sessions 200 \x1b[33m124us\x1b[0m · refresh\r\n"] {
+        let batch=""
+        for _ in 0..250 { batch.push(text) }
+        let s=screen(100,30,10000)
+        let start=std.sys.Clock.now()
+        for _ in 0..400 { feed(mut s,batch) }
+        let elapsed=std.sys.Clock.now()-start
+        let top=visible(s.g,0)
+        std.sys.Stdio.write_out("${batch.len()*400} bytes ${elapsed/1000} us ${s.g.scrolls} scrolls · ${row_text(s.g.lines[top],s.suffixes,0,80)}\n")?
+        if s.g.scrolls!=99971 { return 1 }
+    }
+    0
+}

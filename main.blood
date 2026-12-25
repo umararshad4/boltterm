@@ -4,6 +4,7 @@ priv const VERSION:str="0.1.0"
 
 pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Process,std.sys.Fs } fails { std.sys.IoError } {
     let a=std.os.args()
+    if a.get_cloned(0)==.Some("--bench") { return decode_bench()? }
     if a.get_cloned(0)==.Some("--version") { std.sys.Stdio.write_out("BoltTerm $VERSION\n")?; return 0 }
     if a.get_cloned(0)==.Some("--render-test") {
         provide { Mac,Draw } {
