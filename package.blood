@@ -167,6 +167,7 @@ Package {
         "setenv",
         "sharedApplication",
         "sharedWorkspace",
+        "socketpair",
         "stringForType:",
         "stringWithUTF8String:",
         "subtype",

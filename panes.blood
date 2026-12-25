@@ -117,14 +117,17 @@ priv fn drain_pane(mut p:Pane,mut buf:[u8],limit:u64) -> u64 needs { Pty,std.sys
     bytes
 }
 priv fn absorb(mut p:Pane,data:[u8],now:u64) needs { Pty } {
-    let prior=p.s.g.scrolls
-    let headroom=p.s.g.cap-p.s.g.lines.len()
-    let generation=p.s.generation
-    feed(mut p.s,data)
+    digest(mut p,data,now)
     if !p.s.answer.is_empty() {
         send(mut p.shell,p.s.answer.view_of())
         p.s.answer.clear()
     }
+}
+priv fn digest(mut p:Pane,data:[u8],now:u64) {
+    let prior=p.s.g.scrolls
+    let headroom=p.s.g.cap-p.s.g.lines.len()
+    let generation=p.s.generation
+    feed(mut p.s,data)
     p.dirty=true
     p.last_output=now
     if p.s.generation!=generation {

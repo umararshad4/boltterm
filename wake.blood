@@ -9,22 +9,28 @@ pub fn readable(_fd:u64,_reason:u64,_context:u64) {
         Mac.post(Mac.shared(Mac.application()),ev,1)
     }
 }
-priv fn arm(mut d:Desk,mode:Obj) -> bool needs { Pty } {
+priv fn observe(fd:i32,mode:Obj) -> u64 needs { Pty } {
+    let descriptor=Pty.wake(0,fd,0,Pty.callback().raw(),0)
+    if descriptor==0 { return 0 }
+    let source=Pty.source(0,descriptor,0)
+    if source==0 { Pty.invalidate(descriptor); Pty.release(descriptor); return 0 }
+    Pty.add(Pty.current(),source,mode.raw)
+    Pty.release(source)
+    descriptor
+}
+priv fn arm_except(mut d:Desk,mode:Obj,skip:u64) -> bool needs { Pty } {
     let ok=true
     for t in mut d.tabs {
         for p in mut t.panes {
-            if p.shell.observer==0 {
-                let descriptor=Pty.wake(0,p.shell.fd,0,Pty.callback().raw(),0)
-                if descriptor==0 { ok=false; continue }
-                let source=Pty.source(0,descriptor,0)
-                if source==0 { Pty.invalidate(descriptor); Pty.release(descriptor); ok=false; continue }
-                Pty.add(Pty.current(),source,mode.raw)
-                Pty.release(source)
-                p.shell.observer=descriptor
-            }
             if !p.shell.queue.is_empty() || p.sync_start!=0 && p.dirty { ok=false }
+            if p.id==skip { continue }
+            if p.shell.observer==0 {
+                p.shell.observer=observe(p.shell.fd,mode)
+                if p.shell.observer==0 { ok=false; continue }
+            }
             Pty.enable(p.shell.observer,1)
         }
     }
     ok
 }
+priv fn arm(mut d:Desk,mode:Obj) -> bool needs { Pty } { arm_except(mut d,mode,0) }

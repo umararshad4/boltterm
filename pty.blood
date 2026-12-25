@@ -7,6 +7,7 @@ namespace boltterm
 priv struct WindowSize { rows:u16, cols:u16, px:u16=0, py:u16=0 }
 
 priv extern service Pty {
+    fn socketpair(domain:i32,kind:i32,protocol:i32,@ptr mut fds:[i32]) -> i32 = "socketpair"
     @c_symbol("boltterm_readable") fn callback() -> std.ffi.CFn<fn(u64,u64,u64) -> ()>
     fn current() -> u64 = "CFRunLoopGetCurrent"
     fn wake(alloc:u64,fd:i32,owns:u8,cb:u64,context:u64) -> u64 = "CFFileDescriptorCreate"

@@ -1,0 +1,95 @@
+namespace boltterm
+
+// A single, reusable, nonblocking socket pair joins the two wait sets.
+// A keyboard or window event interrupts poll. A PTY byte wakes AppKit.
+// Neither end ever carries terminal data.
+@derive(Copy)
+priv struct Bridge { ui:i32= -1,reader:i32= -1,watcher:u64=0 }
+priv fn bridge(mode:Obj) -> Bridge needs { Pty } {
+    let pair:[i32;2]=[0;2]
+    if Pty.socketpair(1,1,0,mut pair)!=0 { return Bridge {} }
+    for fd in pair {
+        if Pty.flags(fd,2,1)<0 || Pty.flags(fd,4,4)<0 {
+            let _=Pty.close(pair[0])
+            let _=Pty.close(pair[1])
+            return Bridge {}
+        }
+    }
+    let source=observe(pair[0],mode)
+    if source==0 {
+        let _=Pty.close(pair[0])
+        let _=Pty.close(pair[1])
+        return Bridge {}
+    }
+    Bridge {ui:pair[0],reader:pair[1],watcher:source}
+}
+priv fn close_bridge(b:Bridge) needs { Pty } {
+    if b.watcher==0 { return }
+    Pty.invalidate(b.watcher)
+    Pty.release(b.watcher)
+    let _=Pty.close(b.ui)
+    let _=Pty.close(b.reader)
+}
+
+// The focused pane is exclusively owned by this task until the join.
+// AppKit never leaves the main thread. All I/O is nonblocking after poll.
+priv fn idle_receive(ch:std.sync.Channel<Pane>,signal:i32) -> Option<Pane> needs { Intake } {
+    let p=ch.recv() ?? return .None
+    let watch=[Watch {fd:p.shell.fd},Watch {fd:signal}]
+    p.batch=0
+    if Intake.wait(mut watch,2,420)>0 && watch[0].returned!=0 {
+        let buf:[u8;8192]=[0;8192]
+        let n=Intake.read(p.shell.fd,mut buf,8192)
+        if n>0 {
+            p.batch=n.to_u64()
+            digest(mut p,buf[0..n.to_u64()],Intake.time(8))
+            if !p.s.answer.is_empty() {
+                let len=p.s.answer.len()
+                let sent=Intake.write(p.shell.fd,p.s.answer.view_of(),len)
+                if sent>0 { p.s.answer.consume(sent.to_u64()) }
+            }
+        }
+        let _=Intake.write(signal,[1u8],1)
+    }
+    .Some(move p)
+}
+
+priv fn wait_for_event(w:Window,mut d:Desk,mode:Obj,delay:f64,b:Bridge,ch:std.sync.Channel<Pane>) -> u64 needs { Mac,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
+    if delay<0.04 || b.watcher==0 { return next_event(w,mode,delay) }
+    let t=d.active
+    let k=d.tabs[t].focus
+    let prompts=d.tabs[t].panes[k].s.prompt_count
+    let syncing=d.tabs[t].panes[k].sync_start!=0
+    let p=d.tabs[t].panes.swap_remove(k) ?? return 0
+    // This private capacity-one channel is empty after every joined task.
+    let _=ch.send(move p)
+    Pty.enable(b.watcher,1)
+    let raw:u64=0
+    scope {
+        let task=fork { idle_receive(ch,b.reader) }
+        raw=next_event(w,mode,delay)
+        let _=Intake.write(b.ui,[1u8],1)
+        let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return 0 }
+        let tmp:[u8;4]=[0;4]
+        let _=Intake.read(b.ui,mut tmp,4)
+        let _=Intake.read(b.reader,mut tmp,4)
+        if !ready.s.answer.is_empty() {
+            send(mut ready.shell,ready.s.answer.view_of())
+            ready.s.answer.clear()
+        }
+        if ready.batch!=0 {
+            ready.last_output=std.sys.Clock.now()
+            if !syncing && ready.s.synchronized { ready.sync_start=ready.last_output }
+        }
+        if ready.s.prompt_count!=prompts { d.chrome=true }
+        if ready.s.bell {
+            ready.s.bell=false
+            d.flash=std.sys.Clock.now()+200000000
+            d.chrome=true
+        }
+        let pos=d.tabs[t].panes.len()
+        d.tabs[t].panes.push(move ready)
+        if pos!=k { d.tabs[t].panes.swap(pos,k) }
+    }
+    raw
+}
