@@ -1,0 +1,118 @@
+namespace boltterm
+
+// A deterministic AppKit/PTY journey. Invoked by tests/desktop.zsh in a
+// throwaway home. Test events go directly to this process, never the OS.
+priv fn press(w:Window,mut d:Desk,m:Metrics,code:u16,flags:u64,text:str) needs { Mac,Pty,std.sys.Fs } {
+    let ev=Mac.synthetic(Mac.events(),10,Point {x:0.0,y:0.0},flags,0.0,Mac.number(w.win),0,ns(text),ns(text),0,code)
+    let _=handle(w,mut d,ev,m)
+}
+priv fn contains_line(s:Screen,needle:str,exact:bool) -> bool {
+    for y in 0..s.g.h {
+        let row=s.g.lines[live(s.g,y)]
+        let line=row_text(row,s.suffixes,0,s.g.w)
+        if (exact && line.trim()==needle) || (!exact && line.contains(needle)) { return true }
+    }
+    false
+}
+
+priv fn await_prompt(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,n:u64,needle:str) -> bool needs { Mac,Draw,Pty,std.sys.Clock } {
+    let start=std.sys.Clock.now()
+    let buf:[u8;8192]=[0;8192]
+    let mode=ns("kCFRunLoopDefaultMode")
+    while std.sys.Clock.now()-start<6000000000 {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let now=std.sys.Clock.now()
+        let _=output(mut d,mut buf,now)
+        if d.quit { return false }
+        paint(w,mut d,mut sc,mut m,now)
+        let tab=d.tabs[d.active]
+        let s=tab.panes[tab.focus].s
+        if s.prompt_count>=n && (needle.is_empty() || contains_line(s,needle,false)) { return true }
+        let _=arm(mut d,mode)
+        let raw=next_event(w,mode,0.03)
+        if raw!=0 && Mac.kind(Obj {raw:raw})!=15 { Mac.send(w.app,Obj {raw:raw}) }
+    }
+    false
+}
+
+priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Draw,Mac,Pty,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    if std.sys.Env.var("BOLTTERM_QA")!=.Some("1") || !std.sys.Fs.exists("${d.paths.home}/.boltterm-test-home")? { return 2 }
+    let w=window()
+    let m=metrics(d.size,Mac.scale(w.win))
+    defer release_metrics(m)
+    let sc=scene(w,d)
+    defer release_scene(mut sc)
+    if !spawn_pane(mut d,false,false,"fast",[],124,29) { return 3 }
+    defer shutdown(mut d)
+    if show_window { present(w) }
+    if !await_prompt(w,mut d,mut sc,mut m,1,"") { return 4 }
+    press(w,mut d,m,0,0,"print -r -- BoltTabExam")
+    press(w,mut d,m,48,0,"\t")
+    if !await_prompt(w,mut d,mut sc,mut m,1,"BoltTabExample.txt") { return 5 }
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,2,"") { return 6 }
+    if !contains_line(d.tabs[0].panes[0].s,"BoltTabExample.txt",true) { return 7 }
+    std.sys.Stdio.write_out("Tab completion passed\n")?
+    press(w,mut d,m,0,0,"echo history-suggestion")
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,3,"history-suggestion") { return 8 }
+    press(w,mut d,m,0,0,"echo hist")
+    let limit=std.sys.Clock.now()
+    loop {
+        if !await_prompt(w,mut d,mut sc,mut m,3,"") { return 9 }
+        let s=d.tabs[0].panes[0].s
+        let current=row_text(s.g.lines[live(s.g,s.g.y)],s.suffixes,0,s.g.w)
+        if current.contains("echo history-suggestion") { break }
+        if std.sys.Clock.now()-limit>2000000000 { std.sys.Stdio.eprintln("No history suggestion on the active row."); return 9 }
+        let watcher=Watch {fd:d.tabs[0].panes[0].shell.fd}
+        let _=Pty.poll(mut watcher,1,20)
+    }
+    press(w,mut d,m,124,0,"")
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,4,"") { return 10 }
+    let matches:u64=0
+    let term=d.tabs[0].panes[0].s
+    for i in 0..term.g.h {
+        if row_text(term.g.lines[live(term.g,i)],term.suffixes,0,term.g.w).trim()=="history-suggestion" { matches+=1 }
+    }
+    if matches!=2 { return 11 }
+    std.sys.Stdio.write_out("Right arrow suggestion passed\n")?
+    press(w,mut d,m,0,0,"cd navigation-sample && cd .. && z navigation")
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,5,"") { return 12 }
+    if !d.tabs[0].panes[0].s.cwd.ends_with("/navigation-sample") { return 13 }
+    press(w,mut d,m,2,CMD,"d")
+    if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs[0].panes.len()!=2 { return 14 }
+    if !d.tabs[0].panes[1].s.cwd.ends_with("/navigation-sample") { return 15 }
+    std.sys.Stdio.write_out("zoxide jump and split cwd passed\n")?
+    press(w,mut d,m,17,CMD,"t")
+    if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs.len()!=2 { return 16 }
+    press(w,mut d,m,18,CMD,"1")
+    if d.active!=0 { return 17 }
+    press(w,mut d,m,33,CMD,"[")
+    press(w,mut d,m,3,CMD,"f")
+    press(w,mut d,m,0,0,"history-suggestion")
+    let p=d.tabs[0].panes[0]
+    if copy_range(p.s,p.sel)!="history-suggestion" { return 18 }
+    press(w,mut d,m,53,0,"")
+    press(w,mut d,m,35,CMD,"p")
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    if !sc.popup.is_some() || d.mode!=2 { return 19 }
+    std.sys.Stdio.write_out("Tabs, search and palette passed\n")?
+    if show_window {
+        std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")?
+        let begin=std.sys.Clock.now()
+        let mode=ns("kCFRunLoopDefaultMode")
+        while std.sys.Clock.now()-begin<4000000000 {
+            let raw=next_event(w,mode,0.08)
+            if raw!=0 { Mac.send(w.app,Obj {raw:raw}) }
+        }
+    }
+    press(w,mut d,m,53,0,"")
+    Mac.resize(w.win,Size {w:800.0,h:500.0})
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    if d.w>820.0 || d.tabs[0].panes[0].s.g.w>70 { return 20 }
+    std.sys.Stdio.write_out("Window and split resize passed\n")?
+    0
+}

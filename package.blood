@@ -92,6 +92,7 @@ Package {
         "isMiniaturized",
         "isVisible",
         "keyCode",
+        "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:",
         "kill",
         "layer",
         "locationInWindow",
