@@ -1,0 +1,128 @@
+namespace boltterm
+
+priv struct Pane {
+    shell:Shell, s:Screen, id:u64, profile:str, sel:Selection=Selection {},
+    rect:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0}, scrolled:f64=0.0,
+    sync_start:u64=0, dirty:bool=true, last_output:u64=0
+}
+priv struct Tab { panes:Vec<Pane>,focus:u64=0,stacked:bool=false, split:f64=0.5 }
+priv struct Desk {
+    tabs:Vec<Tab>,active:u64=0,next_id:u64=1,paths:Paths,dir:str,profile:str,
+    w:f64=1090.0,h:f64=710.0,size:f64=14.0,scale:f64=2.0,focused:bool=true,
+    layout:bool=true,chrome:bool=true,quit:bool=false,retired:Vec<i32>,
+    mode:u8=0,query:str="",choice:u64=0,anchor:u64=0,dragging:bool=false,
+    dividing:bool=false,hover:i64= -1,flash:u64=0,show_greeting:bool=true,
+    cols:u64=0,rows:u64=0
+}
+priv fn workspace(paths:Paths,dir:str,profile:str) -> Desk {
+    Desk {tabs:[],paths:paths.clone(),dir:dir.clone(),profile:profile.clone(),retired:[]}
+}
+priv fn bounds(d:Desk,k:u64) -> Rect {
+    let area=Rect {x:PAD,y:TOP,w:d.w-2.0*PAD,h:d.h-TOP-FOOT-6.0}
+    let tab=d.tabs[d.active]
+    if tab.panes.len()==1 { return area }
+    if tab.stacked {
+        let mid=std.f64.floor(area.h*tab.split)
+        if k==0 { area.h=mid-6.0 }
+        else { area.y+=mid+6.0; area.h-=mid+6.0 }
+    } else {
+        let mid=std.f64.floor(area.w*tab.split)
+        if k==0 { area.w=mid-10.0 }
+        else { area.x+=mid+10.0; area.w-=mid+10.0 }
+    }
+    area
+}
+priv fn width_in(w:f64,cw:f64) -> u64 {
+    if w<4.0*cw { return 4 }
+    std.num.min(1024,(w/cw).to_u64())
+}
+priv fn height_in(h:f64,ch:f64) -> u64 {
+    if h<2.0*ch { return 2 }
+    std.num.min(400,(h/ch).to_u64())
+}
+priv fn spawn_pane(mut d:Desk,split:bool,stacked:bool,profile:str,cmd:Vec<str>,cols:u64,rows:u64) -> bool needs { Pty,std.sys.Fs } {
+    if (split && (d.tabs.is_empty() || d.tabs[d.active].panes.len()>1)) || (!split && d.tabs.len()>=24) { return false }
+    if !shell_env(profile,d.paths) { return false }
+    let sh=if cmd.is_empty() { open_shell(d.dir,profile,cols,rows) ?? return false }
+        else { provide { std.mem.Arena } { spawn_program(d.dir,cmd[0],cmd.slice(1,cmd.len()),cols,rows) ?? return false } }
+    let pane=Pane { shell:move sh,s:screen(cols,rows,10000),id:d.next_id,profile:profile.clone() }
+    d.next_id+=1
+    if d.tabs.is_empty() && d.show_greeting && cmd.is_empty() {
+        feed(mut pane.s,"\r\n  \x1b[1;38;2;119;228;177mϟ  BoltTerm\x1b[0m  \x1b[38;2;126;140;160m${VERSION}\x1b[0m\r\n\r\n")
+        feed(mut pane.s,"  \x1b[38;2;137;154;176m⌘P  Commands     ⌘T  Tab     ⌘D  Split     ⌘F  Find\x1b[0m\r\n\r\n")
+    }
+    if split {
+        d.tabs[d.active].stacked=stacked
+        d.tabs[d.active].panes.push(move pane)
+        d.tabs[d.active].focus=1
+        d.tabs[d.active].split=0.5
+    } else {
+        d.active=d.tabs.len()
+        d.tabs.push(Tab {panes:[move pane]})
+    }
+    d.layout=true; d.chrome=true
+    true
+}
+
+priv fn close_pane(mut d:Desk,tab:u64,k:u64) needs { Pty } {
+    let p=d.tabs[tab].panes.remove(k) ?? return
+    detach(mut p.shell)
+    d.retired.push(p.shell.pid)
+    if d.tabs[tab].panes.is_empty() {
+        let _=d.tabs.remove(tab) ?? return
+        if d.tabs.is_empty() { d.quit=true; return }
+        if d.active>tab || d.active==d.tabs.len() { d.active-=1 }
+    } else { d.tabs[tab].focus=0 }
+    d.chrome=true; d.layout=true; d.mode=0; d.dragging=false
+}
+priv fn reap(mut d:Desk) needs { Pty } {
+    let i=d.retired.len()
+    while i>0 {
+        i-=1
+        let status:i32=0
+        if Pty.wait(d.retired[i],mut status,1)!=0 { let _=d.retired.swap_remove(i) ?? continue }
+    }
+}
+priv fn shutdown(mut d:Desk) needs { Pty } {
+    while !d.tabs.is_empty() { close_pane(mut d,0,0) }
+    reap(mut d)
+}
+priv fn drain_pane(mut p:Pane,mut buf:[u8],limit:u64) -> u64 needs { Pty,std.sys.Clock } {
+    let bytes:u64=0
+    let start=std.sys.Clock.now()
+    let scroll=p.s.g.scrolls
+    flush(mut p.shell)
+    loop {
+        let n=receive(mut p.shell,mut buf)
+        if n==0 { break }
+        feed(mut p.s,buf[0..n])
+        bytes+=n
+        if !p.s.answer.is_empty() {
+            send(mut p.shell,p.s.answer.view_of())
+            p.s.answer.clear()
+        }
+        if bytes>=limit || std.sys.Clock.now()-start>3000000 { break }
+    }
+    if bytes>0 {
+        p.dirty=true
+        p.last_output=start
+        if p.s.g.scrolls>scroll && p.s.g.lines.len()==p.s.g.cap {
+            let shift=(p.s.g.scrolls-scroll)*p.s.g.w
+            p.sel.anchor=sub(p.sel.anchor,shift); p.sel.end=sub(p.sel.end,shift)
+        }
+        if !p.s.synchronized { p.sync_start=0 }
+        else if p.sync_start==0 { p.sync_start=start }
+    }
+    bytes
+}
+priv fn send_input(mut p:Pane,data:[u8]) needs { Pty } {
+    p.sel=Selection {}
+    p.s.g.offset=0
+    p.dirty=true
+    send(mut p.shell,data)
+}
+priv fn scroll(mut p:Pane,amount:i64) {
+    let g=p.s.g.offset.to_i64()+amount
+    p.s.g.offset=if g<0 { 0 } else { std.num.min(g.to_u64(),p.s.g.lines.len()-p.s.g.h) }
+    p.dirty=true
+}
