@@ -1,0 +1,81 @@
+namespace boltterm
+
+// Soft wraps are joined across changes of width. Real newlines, runs of
+// blank cells, the cursor and the trailing halves of wide glyphs survive.
+priv fn reflow(mut old:Grid,w:u64,h:u64) {
+    if w==old.w && h==old.h { return }
+    let history=old.cap-old.h
+    let cursor=old.lines.len()-old.h+old.y
+    let end=old.lines.len()
+    while end>cursor+1 && old.lines[index(old,end-1)].used==0 { end-=1 }
+    let out:Vec<Row>=Vec.with_capacity(end+h)
+    let row=empty_row(w)
+    let dx:u64=0
+    let dy:u64=0
+    let pending=false
+    for j in 0..end {
+        let pos=index(old,j)
+        if old.lines[pos].prompt { row.prompt=true }
+        let used=old.lines[pos].used
+        let limit=if j==cursor { std.num.max(old.x+1,used) } else { used }
+        for x in 0..limit {
+            let c=if x<used { old.lines[pos].cells[x] } else { Cell {} }
+            if row.used==w || (row.used+1==w && c.flags&WIDE!=0) {
+                row.wrapped=true
+                out.push(move row)
+                row=empty_row(w)
+            }
+            if j==cursor && x==old.x {
+                dy=out.len()
+                dx=row.used
+                if old.pending {
+                    if dx+1==w { pending=true } else { dx+=1 }
+                }
+            }
+            row.cells[row.used]=c
+            row.used+=1
+        }
+        if !old.lines[pos].wrapped || j+1==end {
+            out.push(move row)
+            row=empty_row(w)
+        }
+    }
+    while out.len()<h { out.push(empty_row(w)) }
+    let start=sub(out.len(),h+history)
+    let kept:Vec<Row>=Vec.with_capacity(out.len()-start)
+    for i in start..out.len() {
+        let next=Row {cells:[]}
+        std.mem.swap(mut next,mut out[i])
+        next.rev=i+1
+        kept.push(move next)
+    }
+    old.serial=out.len()+1
+    old.y=std.num.min(h-1,sub(dy,out.len()-h))
+    old.x=std.num.min(w-1,dx)
+    old.pending=pending
+    old.sx=std.num.min(w-1,old.sx)
+    old.sy=std.num.min(h-1,old.sy)
+    old.offset=std.num.min(old.offset,kept.len()-h)
+    old.lines=move kept
+    old.w=w; old.h=h; old.cap=h+history; old.base=0
+    old.top=0; old.bottom=h-1
+}
+
+priv fn fit(mut s:Screen,w:u64,h:u64) {
+    if s.g.w==w && s.g.h==h { return }
+    reflow(mut s.g,w,h)
+    reflow(mut s.spare,w,h)
+    s.generation+=1
+}
+
+test "narrow and widen preserves soft wraps, Unicode and real line breaks" {
+    let s=screen(12,4,20)
+    feed(mut s,"abcdef界123\r\nbeta")
+    fit(mut s,5,4)
+    assert s.g.lines[0].wrapped
+    fit(mut s,18,5)
+    assert row_text(s.g.lines[0],s.suffixes,0,18)=="abcdef界123"
+    assert s.g.y==1 && s.g.x==4
+    feed(mut s,"!")
+    assert row_text(s.g.lines[1],s.suffixes,0,18)=="beta!"
+}
