@@ -23,20 +23,25 @@ priv fn recycle(spare:std.sync.Channel<Vec<u8>>,move part:Packet) {
 
 // Overlap reading and ANSI decoding during sustained output. The byte and packet
 // limits leave space for the end marker even before the UI starts reading.
-priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,drawing:bool) needs { Intake } {
-    let deadline=Intake.time(8)+(if drawing { 7700000u64 } else { 3200000u64 })
+priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,drawing:bool,painted:std.sync.Atomic<u64>) needs { Intake } {
+    let started=Intake.time(8)
+    let deadline=started+2600000
+    let ceiling=started+16000000
     let watcher=Watch {fd:fd}
     let total:u64=0
     let packets:u64=0
     let stop=false
-    while !stop && total<2097152 && packets<64 && Intake.time(8)<deadline {
+    while !stop && total<3145728 && packets<64 && Intake.time(8)<ceiling {
         let block=next_buffer(spare)
         let used:u64=0
         let misses:u64=0
         let reads:u64=0
         while used+4096<=SLOT_SIZE {
             reads+=1
-            if reads&15==0 && Intake.time(8)>=deadline { stop=true; break }
+            if reads&15==0 {
+                let now=Intake.time(8)
+                if now>=deadline && (!drawing || painted.load(.Acquire)!=0 || now>=ceiling) { stop=true; break }
+            }
             let n=Intake.read(fd,mut block.items.slice_mut(used,SLOT_SIZE),SLOT_SIZE-used)
             if n>0 { used+=n.to_u64(); misses=0 }
             else if n<0 && misses<48 { misses+=1 }
@@ -67,7 +72,7 @@ test "a backlogged producer cannot reorder bytes, strand the reader or lose the 
         for _ in 0..10u64 {
             let n=Intake.write(pair[1],data,65536)
             assert n>0
-            pump(pair[0],pipe,spare,false)
+            pump(pair[0],pipe,spare,false,std.sync.Atomic.new(0u64))
             let count:u64=0
             loop {
                 let chunk=pipe.recv() ?? { assert false; return }

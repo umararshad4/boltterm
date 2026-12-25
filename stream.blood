@@ -43,7 +43,7 @@ priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
     rect.w==d.w && rect.h==d.h && d.scale==Mac.scale(w.win)
 }
 
-priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
+priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,painted:std.sync.Atomic<u64>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
     let t=d.active
     let k=d.tabs[t].focus
     let p=d.tabs[t].panes.swap_remove(k) ?? return
@@ -57,6 +57,7 @@ priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pa
         render(mut sc.views[k],frame,m,id,Selection {},d.focused)
         Mac.hide(sc.bars[k].layer,1)
         finish_frame()
+        painted.store(1,.Release)
         let ready=std.tasks.Task.join_ok(move decoder) ?? { d.quit=true; return }
         if !ready.s.answer.is_empty() {
             send(mut ready.shell,ready.s.answer.view_of())

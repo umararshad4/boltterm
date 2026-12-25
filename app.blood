@@ -272,9 +272,10 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             let fd=d.tabs[t].panes[k].shell.fd
             let before=d.tabs[t].panes[k].s.prompt_count
             let overlap=frame && stream_eligible(d,w,m)
+            let painted=std.sync.Atomic.new(0u64)
             scope {
-                let task=fork { pump(fd,pipe,spare,overlap) }
-                if overlap { stream_and_draw(mut d,mut sc,m,ch,pipe,spare,now) }
+                let task=fork { pump(fd,pipe,spare,overlap,painted) }
+                if overlap { stream_and_draw(mut d,mut sc,m,ch,pipe,spare,painted,now) }
                 else {
                     if frame { paint(w,mut d,mut sc,mut m,now) }
                     loop {
