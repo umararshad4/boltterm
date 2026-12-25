@@ -5,8 +5,8 @@ namespace boltterm
 @c_fn("boltterm_readable")
 pub fn readable(_fd:u64,_reason:u64,_context:u64) {
     provide { Mac } {
-        let ev=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,0,0,0)
-        Mac.post(Mac.shared(Mac.application()),ev,0)
+        let ev=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,2139,0,0)
+        Mac.post(Mac.shared(Mac.application()),ev,1)
     }
 }
 priv fn arm(mut d:Desk,mode:Obj) -> bool needs { Pty } {

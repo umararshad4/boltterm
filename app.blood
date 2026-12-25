@@ -270,6 +270,8 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
         let raw=next_event(w,mode,wait)
         if raw!=0 {
             let event=Obj {raw:raw}
+            // A one-shot PTY wake contains no AppKit input. Drain immediately.
+            if Mac.kind(event)==15 && Menu.subtype(event)==2139 { continue }
             burst=handle(w,mut d,event,m)
             if burst || Mac.kind(event)==10 || Mac.kind(event)==6 || Mac.kind(event)==22 { last=std.sys.Clock.now() }
             if burst { echo_until=last+50000000 }
