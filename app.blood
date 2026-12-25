@@ -238,8 +238,10 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     defer close_bridge(b)
     let ch=std.sync.Channel.new<Pane>(1)
     defer std.sync.Channel.release(move ch)
-    let pipe=std.sync.Channel.new<Vec<u8>>(129)
+    let pipe=std.sync.Channel.new<Packet>(65)
+    let spare=std.sync.Channel.new<Vec<u8>>(8)
     defer std.sync.Channel.release(move pipe)
+    defer std.sync.Channel.release(move spare)
     let buf:[u8;65536]=[0;65536]
     let start=std.sys.Clock.now()
     let last=start
@@ -271,14 +273,15 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             let before=d.tabs[t].panes[k].s.prompt_count
             let overlap=frame && stream_eligible(d,w,m)
             scope {
-                let task=fork { pump(fd,pipe,overlap) }
-                if overlap { stream_and_draw(mut d,mut sc,m,ch,pipe,now) }
+                let task=fork { pump(fd,pipe,spare,overlap) }
+                if overlap { stream_and_draw(mut d,mut sc,m,ch,pipe,spare,now) }
                 else {
                     if frame { paint(w,mut d,mut sc,mut m,now) }
                     loop {
                         let more=pipe.recv() ?? break
-                        if more.is_empty() { break }
-                        absorb(mut d.tabs[t].panes[k],more.view_of(),now)
+                        if more.count==0 { break }
+                        absorb(mut d.tabs[t].panes[k],more.bytes.view_of()[0..more.count],now)
+                        recycle(spare,move more)
                     }
                 }
                 std.tasks.Task.join_ok(move task)

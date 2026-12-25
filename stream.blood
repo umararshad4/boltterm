@@ -17,12 +17,13 @@ priv fn frame_copy(s:Screen) -> Screen {
         generation:s.generation,shape:s.shape,cursor:s.cursor}
 }
 
-priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Vec<u8>>,now:u64) -> Option<Pane> needs { Intake } {
+priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,now:u64) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
     loop {
         let more=pipe.recv() ?? break
-        if more.is_empty() { break }
-        digest(mut p,more.view_of(),now)
+        if more.count==0 { break }
+        digest(mut p,more.bytes.view_of()[0..more.count],now)
+        recycle(spare,move more)
         if !p.s.answer.is_empty() {
             let n=Intake.write(p.shell.fd,p.s.answer.view_of(),p.s.answer.len())
             if n>0 { p.s.answer.consume(n.to_u64()) }
@@ -42,7 +43,7 @@ priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
     rect.w==d.w && rect.h==d.h && d.scale==Mac.scale(w.win)
 }
 
-priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Vec<u8>>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
+priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
     let t=d.active
     let k=d.tabs[t].focus
     let p=d.tabs[t].panes.swap_remove(k) ?? return
@@ -51,7 +52,7 @@ priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pa
     p.dirty=false
     let _=ch.send(move p)
     scope {
-        let decoder=fork { stream_input(ch,pipe,now) }
+        let decoder=fork { stream_input(ch,pipe,spare,now) }
         transaction()
         render(mut sc.views[k],frame,m,id,Selection {},d.focused)
         Mac.hide(sc.bars[k].layer,1)
