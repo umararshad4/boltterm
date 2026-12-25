@@ -238,7 +238,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     defer close_bridge(b)
     let ch=std.sync.Channel.new<Pane>(1)
     defer std.sync.Channel.release(move ch)
-    let pipe=std.sync.Channel.new<Vec<u8>>(49)
+    let pipe=std.sync.Channel.new<Vec<u8>>(129)
     defer std.sync.Channel.release(move pipe)
     let buf:[u8;65536]=[0;65536]
     let start=std.sys.Clock.now()
@@ -266,19 +266,24 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
         }
         let t=d.active
         let k=d.tabs[t].focus
-        if !d.layout && d.tabs[t].panes[k].batch>=32768 {
+        if !d.layout && d.tabs[t].panes[k].batch>=16384 {
             let fd=d.tabs[t].panes[k].shell.fd
             let before=d.tabs[t].panes[k].s.prompt_count
+            let overlap=frame && stream_eligible(d,w,m)
             scope {
-                let task=fork { pump(fd,pipe) }
-                if frame { paint(w,mut d,mut sc,mut m,now) }
-                loop {
-                    let more=pipe.recv() ?? break
-                    if more.is_empty() { break }
-                    absorb(mut d.tabs[t].panes[k],more.view_of(),now)
+                let task=fork { pump(fd,pipe,overlap) }
+                if overlap { stream_and_draw(mut d,mut sc,m,ch,pipe,now) }
+                else {
+                    if frame { paint(w,mut d,mut sc,mut m,now) }
+                    loop {
+                        let more=pipe.recv() ?? break
+                        if more.is_empty() { break }
+                        absorb(mut d.tabs[t].panes[k],more.view_of(),now)
+                    }
                 }
                 std.tasks.Task.join_ok(move task)
             }
+            if d.quit { break }
             if d.tabs[t].panes[k].s.prompt_count!=before { d.chrome=true }
         } else if frame { paint(w,mut d,mut sc,mut m,now) }
         if changed && now<events { continue }

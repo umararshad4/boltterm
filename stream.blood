@@ -1,0 +1,85 @@
+namespace boltterm
+
+// A renderer needs a stable viewport, not a copy of all 10,000 history rows.
+// Keep the live screen and PTY on a single owner until the decoder joins.
+priv fn frame_copy(s:Screen) -> Screen {
+    let rows:Vec<Row>=Vec.with_capacity(s.g.h)
+    for y in 0..s.g.h {
+        let row=s.g.lines[visible(s.g,y)]
+        let cells:Vec<Cell>=Vec.with_capacity(row.used)
+        for x in 0..row.used { cells.push(cell_at(row,x)) }
+        rows.push(Row {cells:move cells,used:row.used,rev:row.rev})
+    }
+    let g=Grid {w:s.g.w,h:s.g.h,lines:move rows,cap:s.g.h,bottom:s.g.h-1,
+        x:s.g.x,y:s.g.y,scrolls:s.g.scrolls}
+    Screen {g:move g,spare:grid(1,1,0),history:0,answer:std.bytes.Bytes.new(),
+        suffixes:s.suffixes.slice(0,s.suffixes.len()),ids:Map.new(),osc:std.bytes.Bytes.new(),
+        generation:s.generation,shape:s.shape,cursor:s.cursor}
+}
+
+priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Vec<u8>>,now:u64) -> Option<Pane> needs { Intake } {
+    let p=ch.recv() ?? return .None
+    loop {
+        let more=pipe.recv() ?? break
+        if more.is_empty() { break }
+        digest(mut p,more.view_of(),now)
+        if !p.s.answer.is_empty() {
+            let n=Intake.write(p.shell.fd,p.s.answer.view_of(),p.s.answer.len())
+            if n>0 { p.s.answer.consume(n.to_u64()) }
+        }
+    }
+    .Some(move p)
+}
+
+priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
+    if d.chrome || d.layout || d.flash!=0 || d.size!=m.size || (Mac.is_key(w.win)!=0)!=d.focused { return false }
+    let tab=d.tabs[d.active]
+    let p=tab.panes[tab.focus]
+    if p.s.g.offset!=0 || p.s.g.fraction!=0.0 || p.sel.anchor!=p.sel.end || p.sync_start!=0
+        || p.s.suffixes.len()>256 || !p.shell.queue.is_empty() { return false }
+    if tab.panes.len()==2 && tab.panes[1-tab.focus].dirty { return false }
+    let rect=Mac.bounds(w.view)
+    rect.w==d.w && rect.h==d.h && d.scale==Mac.scale(w.win)
+}
+
+priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Vec<u8>>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
+    let t=d.active
+    let k=d.tabs[t].focus
+    let p=d.tabs[t].panes.swap_remove(k) ?? return
+    let id=p.id
+    let frame=frame_copy(p.s)
+    p.dirty=false
+    let _=ch.send(move p)
+    scope {
+        let decoder=fork { stream_input(ch,pipe,now) }
+        transaction()
+        render(mut sc.views[k],frame,m,id,Selection {},d.focused)
+        Mac.hide(sc.bars[k].layer,1)
+        finish_frame()
+        let ready=std.tasks.Task.join_ok(move decoder) ?? { d.quit=true; return }
+        if !ready.s.answer.is_empty() {
+            send(mut ready.shell,ready.s.answer.view_of())
+            ready.s.answer.clear()
+        }
+        let last=d.tabs[t].panes.len()
+        d.tabs[t].panes.push(move ready)
+        if last!=k { d.tabs[t].panes.swap(last,k) }
+    }
+}
+
+test "the display snapshot keeps the visible cells while the live grid advances" {
+    let s=screen(40,3,24)
+    for i in 0..64u64 { feed(mut s,"\x1b[38;5;${i}m#${i} sample · café\x1b[0m\r\n") }
+    feed(mut s,"aλ界e\u{301}!")
+    let copy=frame_copy(s)
+    assert copy.g.lines.len()==3 && copy.g.scrolls==s.g.scrolls
+    assert copy.g.x==s.g.x && copy.g.y==s.g.y
+    for y in 0..s.g.h {
+        let a=s.g.lines[visible(s.g,y)]; let b=copy.g.lines[y]
+        assert a.used==b.used && a.rev==b.rev
+        for x in 0..a.used { assert cell_at(a,x)==cell_at(b,x) }
+    }
+    feed(mut s,"\x1bcnew screen")
+    assert row_text(copy.g.lines[2],copy.suffixes,0,40)=="aλ界é!"
+    assert row_text(copy.g.lines[1],copy.suffixes,0,40)=="#63 sample · café"
+}

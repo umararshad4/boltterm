@@ -94,7 +94,7 @@ priv fn shutdown(mut d:Desk) needs { Pty } {
 priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.sys.Clock } {
     // A background tab gets a short, nonblocking turn. Never spend
     // milliseconds polling every quiet session between two keystrokes.
-    let limit=if focused { 49152u64 } else { 16384u64 }
+    let limit=if focused { 16384u64 } else { 16384u64 }
     let budget=if focused { 2600000u64 } else { 125000u64 }
     let bytes:u64=0
     let start=std.sys.Clock.now()
