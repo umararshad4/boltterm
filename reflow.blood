@@ -8,6 +8,28 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
     let cursor=old.lines.len()-old.h+old.y
     let end=old.lines.len()
     while end>cursor+1 && old.lines[index(old,end-1)].used==0 { end-=1 }
+    // With a fixed column count, a horizontal splitter or height drag
+    // only changes which existing rows are visible. Keep cell storage intact.
+    if old.w==w {
+        let total=std.num.max(end,h)
+        let start=sub(total,h+history)
+        let lines:Vec<Row>=Vec.with_capacity(total-start)
+        for j in start..end {
+            let i=index(old,j)
+            let row=Row {cells:[]}
+            std.mem.swap(mut row,mut old.lines[i])
+            lines.push(move row)
+        }
+        while lines.len()<h { lines.push(empty_row(w)) }
+        old.y=std.num.min(h-1,sub(cursor,total-h))
+        old.sy=std.num.min(h-1,old.sy)
+        old.offset=std.num.min(old.offset,lines.len()-h)
+        old.fraction=0.0
+        old.lines=move lines
+        old.h=h; old.cap=h+history; old.base=0
+        old.top=0; old.bottom=h-1
+        return
+    }
     let out:Vec<Row>=Vec.with_capacity(end+h)
     let row=empty_row(w)
     let dx:u64=0
@@ -79,4 +101,19 @@ test "narrow and widen preserves soft wraps, Unicode and real line breaks" {
     assert s.g.y==1 && s.g.x==4
     feed(mut s,"!")
     assert row_text(s.g.lines[1],s.suffixes,0,18)=="beta!"
+}
+
+test "height-only resize preserves a wrapped ring, selection text and cursor" {
+    let s=screen(6,4,3)
+    for i in 0..15u64 { feed(mut s,"row $i\r\n") }
+    feed(mut s,"abcdef")
+    assert s.g.pending && s.g.base>0
+    fit(mut s,6,2)
+    assert s.g.lines.len()==5 && s.g.pending && s.g.y==1
+    assert row_text(s.g.lines[visible(s.g,0)],s.suffixes,0,6)=="row 14"
+    fit(mut s,6,7)
+    assert s.g.lines.len()==7 && s.g.y==4 && s.g.x==5 && s.g.pending
+    assert row_text(s.g.lines[4],s.suffixes,0,6)=="abcdef"
+    feed(mut s,"g")
+    assert s.g.y==5 && s.g.x==1 && s.g.lines[4].wrapped
 }
