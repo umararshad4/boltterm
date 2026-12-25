@@ -18,3 +18,9 @@ package: all
 .PHONY: install
 install: package
 	/bin/zsh -f install.zsh
+
+.PHONY: report
+report:
+	@mkdir -p build
+	cd bench/report && $(BLOOD) test --release && $(BLOOD) build --release -o ../../build/report
+	build/report bench/trials.csv
