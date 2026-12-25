@@ -95,6 +95,7 @@ Package {
         "setAppearance:",
         "setBackgroundColor:",
         "setContentMinSize:",
+        "setContentSize:",
         "setContents:",
         "setContentsScale:",
         "setDisableActions:",

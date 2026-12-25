@@ -153,6 +153,12 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
     let w=window()
     let m=metrics(d.size,Mac.scale(w.win))
     defer release_metrics(m)
+    if d.cols!=0 {
+        Mac.resize(w.win,Size {w:std.f64.ceil(d.cols.to_f64()*m.cw+PAD*2.0),h:d.rows.to_f64()*m.ch+TOP+FOOT+6.0})
+        Mac.center(w.win)
+        let initial=Mac.bounds(w.view)
+        d.w=initial.w; d.h=initial.h
+    }
     let sc=scene(w,d)
     defer release_scene(mut sc)
     let mode=ns("kCFRunLoopDefaultMode")

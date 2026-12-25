@@ -44,6 +44,7 @@ priv extern service Mac {
     @objc("hasPreciseScrollingDeltas") fn precise(o:Obj) -> i8
     @objc_class("NSWindow") fn windows() -> Obj
     @objc("initWithContentRect:styleMask:backing:defer:") fn window(o:Obj,move rect:Rect,mask:u64,backing:u64,later:i8) -> Obj
+    @objc("setContentSize:") fn resize(o:Obj,move sz:Size)
     @objc("center") fn center(o:Obj)
     @objc("setContentMinSize:") fn minsize(o:Obj,move sz:Size)
     @objc("setReleasedWhenClosed:") fn close_mode(o:Obj,enabled:i8)

@@ -15,6 +15,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
     let profile="fast"
     let command:Vec<str>=[]
     let demo=false
+    let cols:u64=0; let rows:u64=0
     let greet=true
     let i:u64=0
     while i<a.len() {
@@ -23,6 +24,14 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
             profile=a.get_cloned(i) ?? return 2
             i+=1
         } else if arg=="--demo" { demo=true }
+        else if arg=="--grid" {
+            let spec=(a.get_cloned(i) ?? return 2).split("x")
+            if spec.len()!=2 { return 2 }
+            cols=std.num.parse_u64(spec[0]) ?? return 2
+            rows=std.num.parse_u64(spec[1]) ?? return 2
+            if cols<52 || cols>400 || rows<9 || rows>160 { return 2 }
+            i+=1
+        }
         else if arg=="--quiet" { greet=false }
         else if arg=="-e" {
             if i==a.len() || !a[i].starts_with("/") { std.sys.Stdio.eprintln("-e requires an absolute executable path"); return 2 }
@@ -45,6 +54,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
         if dir=="/" { dir=home.clone() }
         let d=workspace(paths,dir,profile)
         d.show_greeting=greet
+        d.cols=cols; d.rows=rows
         return desktop(mut d,command,demo)?
     }
 }
