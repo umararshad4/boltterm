@@ -9,6 +9,7 @@ Package {
         "CFRelease",
         "CGBitmapContextCreate",
         "CGBitmapContextCreateImage",
+        "CGColorSpaceCreateDeviceRGB",
         "CGContextAddPath",
         "CGContextFillPath",
         "CGContextFillRect",

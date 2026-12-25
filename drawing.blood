@@ -31,7 +31,7 @@ priv extern service Draw {
 }
 
 @derive(Copy)
-priv struct Canvas { context:u64, width:f64, height:f64, scale:f64, layer:Obj }
+priv struct Canvas { context:u64, width:f64, height:f64, layer:Obj }
 priv fn canvas(root:Obj,rect:Rect,scale:f64) -> Canvas needs { Draw,Mac } {
     let w=std.f64.round(rect.w*scale).to_u64()
     let h=std.f64.round(rect.h*scale).to_u64()
@@ -44,7 +44,7 @@ priv fn canvas(root:Obj,rect:Rect,scale:f64) -> Canvas needs { Draw,Mac } {
     }
     let l=layer(root,scale)
     Mac.frame(l,rect)
-    Canvas {context:ctx,width:rect.w,height:rect.h,scale:scale,layer:l}
+    Canvas {context:ctx,width:rect.w,height:rect.h,layer:l}
 }
 priv fn dispose(c:Canvas) needs { Draw,Mac } {
     if c.context!=0 { Draw.free(c.context) }
@@ -98,10 +98,10 @@ priv fn face(name:str,sz:f64) -> Face needs { Mac,Draw } {
     Face {raw:font,glyph:table}
 }
 priv fn metrics(size:f64,scale:f64) -> Metrics needs { Draw,Mac } {
-    let custom=Draw.lookup(Draw.fonts(),ns("JetBrainsMonoNerdFont-Regular"),size)!=0
+    let custom=Draw.lookup(Draw.fonts(),ns("JetBrainsMonoNF-Regular"),size)!=0
     let faces:Vec<Face>=[]
     for suffix in ["Regular","Bold","Italic","BoldItalic"] {
-        let name=if custom { "JetBrainsMonoNerdFont-$suffix" } else { "Menlo-$suffix" }
+        let name=if custom { "JetBrainsMonoNF-$suffix" } else { "Menlo-$suffix" }
         faces.push(face(name,size))
     }
     let f=faces[0].raw

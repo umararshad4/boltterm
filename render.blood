@@ -1,0 +1,118 @@
+namespace boltterm
+
+priv const TOP:f64=51.0
+priv const FOOT:f64=29.0
+priv const PAD:f64=16.0
+priv const MARK:u32=0x345573
+
+@derive(Copy)
+priv struct Paint {
+    surface:Canvas,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
+}
+priv struct Surface {
+    rows:Vec<Paint>,generation:u64=0,identity:u64=0,redraws:u64=0
+}
+priv fn surface() -> Surface { Surface {rows:[]} }
+priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
+    for row in view.rows { dispose(row.surface) }
+    view.rows.clear()
+    view.generation=0
+}
+priv fn layout(mut view:Surface,root:Obj,m:Metrics,scale:f64,height:f64,left:f64,cols:u64,rows:u64) needs { Draw,Mac } {
+    clear_surface(mut view)
+    let width=cols.to_f64()*m.cw
+    for i in 0..rows {
+        let y=height-TOP-(i+1).to_f64()*m.ch
+        let c=canvas(root,Rect {x:left,y:y,w:width,h:m.ch},scale)
+        view.rows.push(Paint {surface:c})
+    }
+}
+priv fn muted(fg:u32) -> u32 {
+    ((fg&0xfefefe)>>1u32)+((PAPER&0xfefefe)>>1u32)
+}
+
+priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,to:u64,caret:u64,shape:u32) needs { Mac,Draw } {
+    if c.context==0 { return }
+    box(c,0.0,0.0,c.width,m.ch,PAPER)
+    if from<to { box(c,from.to_f64()*m.cw,0.0,(to-from).to_f64()*m.cw,m.ch,MARK) }
+    let block=caret<width && (shape==1 || shape==2)
+    let i:u64=0
+    let codes:[u16;256]=[0;256]
+    let points:[Point;256]=[Point {x:0.0,y:0.0};256]
+    while i<row.used {
+        let first=row.cells[i]
+        let flags=first.flags
+        let face_id:u64=(if flags&BOLD!=0 { 1u64 } else { 0u64 })+(if flags&ITALIC!=0 { 2u64 } else { 0u64 })
+        let start=i
+        let selected=i>=from && i<to
+        let under=block && i==caret
+        let fg=if flags&REVERSE!=0 { first.bg } else { first.fg }
+        let bg=if flags&REVERSE!=0 { first.fg } else { first.bg }
+        if flags&DIM!=0 { fg=muted(fg) }
+        if selected { bg=MARK; fg=0xf4faff }
+        if under { bg=ACCENT; fg=PAPER }
+        let count:u64=0
+        let complex=first.cp>=128 || first.suffix!=0
+        if complex { i+=if flags&WIDE!=0 { 2 } else { 1 } }
+        else {
+            while i<row.used && i-start<256 {
+                let ch=row.cells[i]
+                if ch.cp>=128 || ch.suffix!=0 || ch.fg!=first.fg || ch.bg!=first.bg || ch.flags!=flags ||
+                    (i>=from && i<to)!=selected || (block && i==caret)!=under { break }
+                if ch.cp>32 {
+                    codes[count]=m.faces[face_id].glyph[ch.cp.to_u64()]
+                    points[count]=Point {x:i.to_f64()*m.cw,y:m.base}
+                    count+=1
+                }
+                i+=1
+            }
+        }
+        let x=start.to_f64()*m.cw
+        let w=(i-start).to_f64()*m.cw
+        if bg!=PAPER { box(c,x,0.0,w,m.ch,bg) }
+        if flags&HIDDEN!=0 { continue }
+        if complex {
+            let text=std.text.from_scalar(first.cp)
+            if first.suffix!=0 { text.push(tails[first.suffix.to_u64()]) }
+            label(c,Obj {raw:m.faces[face_id].raw},text,x,m.base,fg)
+        } else if count>0 {
+            tint(c,fg)
+            Draw.position(c.context,0.0,0.0)
+            Draw.draw(m.faces[face_id].raw,codes,points,count,c.context)
+        }
+        if flags&UNDERLINE!=0 { box(c,x,m.base-2.0,w,1.0,fg) }
+        if flags&STRIKE!=0 { box(c,x,m.ch/2.0,w,1.0,fg) }
+    }
+    if caret<width {
+        let x=caret.to_f64()*m.cw
+        if block {
+            if caret>=row.used { box(c,x,0.0,m.cw,m.ch,ACCENT) }
+        } else if shape==3 || shape==4 { box(c,x,1.0,m.cw,2.0,ACCENT) }
+        else { box(c,x,1.0,2.0,m.ch-2.0,ACCENT) }
+    }
+    show(c)
+}
+
+@derive(Copy)
+priv struct Selection { anchor:u64=0, end:u64=0 }
+priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,focus:bool) needs { Draw,Mac } {
+    let force=view.generation!=s.generation || view.identity!=identity
+    view.generation=s.generation
+    view.identity=identity
+    let lo=std.num.min(sel.anchor,sel.end); let hi=std.num.max(sel.anchor,sel.end)
+    let origin=s.g.lines.len()-s.g.h-s.g.offset
+    for y in 0..std.num.min(s.g.h,view.rows.len()) {
+        let i=visible(s.g,y)
+        let rev=s.g.lines[i].rev
+        let pos=(origin+y)*s.g.w
+        let a=if pos<hi && pos+s.g.w>lo { sub(lo,pos) } else { 0u64 }
+        let b=if pos<hi && pos+s.g.w>lo { std.num.min(hi-pos,s.g.w) } else { 0u64 }
+        let x=if s.cursor && focus && y==s.g.y+s.g.offset { s.g.x } else { s.g.w }
+        let stamp=x*8+s.shape.to_u64()
+        let old=view.rows[y]
+        if !force && old.rev==rev && old.from==a && old.to==b && old.caret==stamp { continue }
+        paint_row(old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape)
+        view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
+        view.redraws+=1
+    }
+}

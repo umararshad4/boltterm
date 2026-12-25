@@ -1,0 +1,40 @@
+namespace boltterm
+
+priv fn render_test(visible_window:bool) -> u8 needs { Draw,Mac,std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
+    let ui=window()
+    let scale=Mac.scale(ui.win)
+    let bounds=Mac.bounds(ui.view)
+    let m=metrics(14.0,scale)
+    defer release_metrics(m)
+    let s=screen(110,27,100)
+    feed(mut s,"\x1b[1;32mBoltTerm\x1b[0m    Regular   \x1b[3mItalic\x1b[0m    \x1b[4mUnderline\x1b[0m\r\n\r\n")
+    feed(mut s,"Café · λ · 東京 · 👩‍💻 ·  ❯  • \r\n")
+    for i in 0..16u64 { feed(mut s,"\x1b[38;5;${i}m  ▉▉ Color $i    The quick brown fox 0123456789\x1b[0m\r\n") }
+    feed(mut s,"\r\n\x1b[38;2;245;180;84m~\x1b[0m  ❯ echo hello")
+    let view=surface()
+    transaction()
+    layout(mut view,ui.root,m,scale,bounds.h,PAD,s.g.w,s.g.h)
+    render(mut view,s,m,1,Selection {},true)
+    finish_frame()
+    let initial=view.redraws
+    render(mut view,s,m,1,Selection {},true)
+    if initial!=s.g.h || view.redraws!=initial { return 2 }
+    feed(mut s,"!")
+    transaction()
+    render(mut view,s,m,1,Selection {},true)
+    finish_frame()
+    if view.redraws!=initial+1 { return 3 }
+    std.sys.Stdio.write_out("Window ${Mac.number(ui.win)}  scale $scale  bounds ${bounds.w}x${bounds.h} cell ${m.cw}x${m.ch}\n")?
+    if visible_window { present(ui) }
+    let start=std.sys.Clock.now()
+    let mode=ns("kCFRunLoopDefaultMode")
+    while visible_window && std.sys.Clock.now()-start<5000000000 {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let raw=next_event(ui,mode,0.04)
+        if raw!=0 { Mac.send(ui.app,Obj {raw:raw}) }
+        Mac.update(ui.app)
+    }
+    clear_surface(mut view)
+    0
+}
