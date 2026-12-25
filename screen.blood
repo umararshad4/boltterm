@@ -33,7 +33,7 @@ priv fn row_text(row:Row,suffixes:Vec<str>,start:u64,end:u64) -> str {
     let stop=std.num.min(row.used,end)
     let i=start
     if start>=stop { return "" }
-    if !row.text.is_empty() && row.uniform.flags&HIDDEN==0 {
+    if !row.text.is_empty() && !row.latin && row.runs.is_empty() && row.uniform.flags&HIDDEN==0 {
         return std.text.from_utf8_slice(row.text.view_of()[start..stop]) ?? ""
     }
     if i>0 && i<stop && cell_at(row,i).cp==0 { i-=1 }
@@ -135,19 +135,15 @@ priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
     let x=g.x
     let stop=start+std.num.min(data.len()-start,g.w-x)
     let cell=g.style
-    if x==g.lines[i].used && ((x==0 && stop-start>=16) ||
-        (!g.lines[i].text.is_empty() && g.lines[i].uniform==cell)) {
+    if x==g.lines[i].used && (x==0 || !g.lines[i].text.is_empty()) && extend_style(mut g.lines[i],cell) {
         let end=print_end(data,start,stop)
-        if end-start>=16 || x>0 {
-            g.lines[i].uniform=cell
-            g.lines[i].text.push_bytes(data[start..end])
-            let after=x+(end-start)
-            g.lines[i].used=after
-            g.pending=after==g.w && g.wrap
-            g.x=std.num.min(g.w-1,after)
-            touch(mut g,i)
-            return end
-        }
+        g.lines[i].text.push_bytes(data[start..end])
+        let after=x+(end-start)
+        g.lines[i].used=after
+        g.pending=after==g.w && g.wrap
+        g.x=std.num.min(g.w-1,after)
+        touch(mut g,i)
+        return end
     }
     expand_row(mut g.lines[i],g.w)
     fill_to(mut g.lines[i],x)
@@ -183,7 +179,7 @@ test "alternate screen cannot pollute saved history" {
     switch_buffer(mut s,true,true)
     for _ in 0..22 { down(mut s.g) }
     switch_buffer(mut s,false,true)
-    assert s.g.lines.len()==2 && s.g.lines[0].cells[0].cp==116
+    assert s.g.lines.len()==2 && cell_at(s.g.lines[0],0).cp==116
 }
 
 test "bulk ASCII stops before controls at every lane" {
@@ -226,4 +222,51 @@ test "compact ring wraps, supports search and never reveals concealed glyphs" {
     fit(mut s,40,6)
     assert locate(s,"row 29",0,false).is_some()
     assert locate(s,"concealed",0,false).is_none()
+}
+
+test "compact colors, concealment, Latin-1 and complex glyphs survive promotion" {
+    let s=screen(80,4,16)
+    feed(mut s,"start \x1b[31mred\x1b[0m · café \x1b[8mhidden\x1b[0m!")
+    let row=s.g.lines[0]
+    assert !row.text.is_empty() && row.runs.len()==4
+    assert cell_at(row,6).fg==palette(1) && cell_at(row,10).cp==183
+    assert row_text(row,s.suffixes,0,80)=="start red · café       !"
+    let original=row_text(row,s.suffixes,0,80)
+    feed(mut s,"界e\u{301}")
+    assert s.g.lines[0].text.is_empty()
+    assert row_text(s.g.lines[0],s.suffixes,0,80)=="$original界é"
+    assert cell_at(s.g.lines[0],6).fg==palette(1)
+    feed(mut s,"\r\n")
+    for i in 0..40u64 { feed(mut s,"\x1b[38;5;${i}mx") }
+    assert s.g.lines[1].text.is_empty()
+    for i in 0..40u64 { assert cell_at(s.g.lines[1],i).fg==palette(i.to_u32()) }
+}
+
+test "block decoder equals expanded byte-at-a-time decoding through scrollback and edits" {
+    let fast=screen(39,7,35)
+    let plain=screen(39,7,35)
+    for i in 0..180u64 {
+        let line="\x1b[38;2;${i};90;123m$i\x1b[0m  dev · build log -- part ${i*3}"
+        if i%4==0 { line.push("  界e\u{301}🙂") }
+        if i%7==0 { line.push("\r\x1b[9C\x1b[3P\x1b[4@-") }
+        if i%9==0 { line.push("\x1b[1;44m test \x1b[0m") }
+        line.push("\r\n")
+        feed(mut fast,line)
+        for b in std.bytes.of_str(line) {
+            feed(mut plain,[b])
+            let j=live(plain.g,plain.g.y)
+            expand_row(mut plain.g.lines[j],39)
+        }
+        assert fast.g.style==plain.g.style && fast.g.x==plain.g.x && fast.g.y==plain.g.y
+        assert fast.g.pending==plain.g.pending && fast.g.scrolls==plain.g.scrolls
+        assert fast.g.lines.len()==plain.g.lines.len()
+        for y in 0..fast.g.h {
+            let a=fast.g.lines[live(fast.g,y)]
+            let b=plain.g.lines[live(plain.g,y)]
+            assert a.used==b.used && a.wrapped==b.wrapped
+            for x in 0..a.used { assert cell_at(a,x)==cell_at(b,x) }
+        }
+    }
+    let range=Selection {anchor:0,end:fast.g.w*fast.g.lines.len()}
+    assert copy_range(fast,range)==copy_range(plain,range)
 }

@@ -9,28 +9,49 @@ priv const WIDE:u16=128
 @derive(std.Eq,Copy)
 priv struct Cell { cp:u32=32, fg:u32=INK, bg:u32=PAPER, flags:u16=0, suffix:u16=0 }
 
+@derive(Copy)
+priv struct Run { start:u64, style:Cell }
 priv struct Row {
     cells:Vec<Cell>, used:u64=0, wrapped:bool=false, rev:u64=0, prompt:bool=false,
-    text:std.bytes.Bytes=std.bytes.Bytes.new(), uniform:Cell=Cell {}
+    text:std.bytes.Bytes=std.bytes.Bytes.new(), uniform:Cell=Cell {}, runs:Vec<Run>=[], latin:bool=false
 }
-// Uniform printable ASCII can stay in its original one-byte representation.
+// Single-column Latin-1 uses one byte per cell plus color/style boundaries.
+// Bound the number of runs so pathological input cannot turn every lookup
+// into a long scan. Complex glyphs and in-place edits use full cells.
+priv fn extend_style(mut row:Row,style:Cell) -> bool {
+    if row.used==0 {
+        row.uniform=style
+        return true
+    }
+    let n=row.runs.len()
+    if n==0 && row.uniform==style || n>0 && row.runs[n-1].style==style { return true }
+    if n>=12 { return false }
+    if n==0 && row.runs.cap()==0 { row.runs=Vec.with_capacity(6) }
+    row.runs.push(Run {start:row.used,style:style})
+    true
+}
 // Read-only clients address cells identically regardless of the backing store.
 @inline(always)
 priv fn cell_at(row:Row,x:u64) -> Cell {
     if row.text.is_empty() { return row.cells[x] }
     let c=row.uniform
+    for run in row.runs {
+        if x<run.start { break }
+        c=run.style
+    }
     c.cp=row.text.view_of()[x].to_u32()
     c
 }
 priv fn expand_row(mut row:Row,w:u64) {
     if row.cells.is_empty() { row.cells=Vec.filled(w,Cell {}) }
     if row.text.is_empty() { return }
-    let c=row.uniform
     for i in 0..row.used {
-        c.cp=row.text.view_of()[i].to_u32()
+        let c=cell_at(row,i)
         row.cells[i]=c
     }
+    row.runs.clear()
     row.text.clear()
+    row.latin=false
 }
 priv struct Grid {
     w:u64,h:u64,lines:Vec<Row>,cap:u64,base:u64=0,offset:u64=0,
@@ -60,6 +81,8 @@ priv fn touch(mut g:Grid,i:u64) {
 }
 priv fn reset_line(mut g:Grid,i:u64) {
     g.lines[i].text.clear()
+    g.lines[i].runs.clear()
+    g.lines[i].latin=false
     g.lines[i].wrapped=false
     g.lines[i].prompt=false
     g.lines[i].used=0
@@ -78,7 +101,7 @@ priv fn shift_rows(mut g:Grid,first:u64,last:u64,n:u64,up:bool,save:bool) {
     if amount==0 { return }
     if up && save && first==0 && last==g.h-1 {
         for _ in 0..amount {
-            if g.lines.len()<g.cap { g.lines.push(Row {cells:[]}) }
+            if g.lines.len()<g.cap { g.lines.push(Row {cells:[],text:std.bytes.Bytes.with_capacity(std.num.min(g.w,128))}) }
             else {
                 g.base+=1
                 if g.base==g.cap { g.base=0 }
@@ -189,6 +212,16 @@ priv fn put(mut g:Grid,cp:u32,width:u64) {
     let i=live(g,g.y)
     let x=g.x
     let c=g.style
+    if width==1 && cp>=160 && cp<=255 && x==g.lines[i].used &&
+        !g.lines[i].text.is_empty() && extend_style(mut g.lines[i],c) {
+        g.lines[i].text.push_byte(cp.to_u8())
+        g.lines[i].latin=true
+        g.lines[i].used=x+1
+        g.pending=x+1==g.w && g.wrap
+        g.x=std.num.min(x+1,g.w-1)
+        touch(mut g,i)
+        return
+    }
     c.cp=cp
     expand_row(mut g.lines[i],g.w)
     fill_to(mut g.lines[i],x)
