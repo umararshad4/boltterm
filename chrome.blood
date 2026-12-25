@@ -80,10 +80,13 @@ priv fn shorten(text:str,lim:u64) -> str {
     "${text[0..n]}…"
 }
 priv fn tab_width(d:Desk) -> f64 {
-    let space=d.w-248.0
+    let space=tab_area(d)
     std.f64.floor(std.num.clamp(space/d.tabs.len().to_f64(),84.0,198.0))
 }
-priv fn tab_count(d:Desk) -> u64 { std.num.min(d.tabs.len(),((d.w-248.0)/tab_width(d)).to_u64()) }
+priv fn tab_area(d:Desk) -> f64 {
+    std.num.max(0.0,d.w-(if d.mode==1 { 452.0 } else { 281.0 }))
+}
+priv fn tab_count(d:Desk) -> u64 { std.num.min(d.tabs.len(),(tab_area(d)/tab_width(d)).to_u64()) }
 priv fn first_tab(d:Desk) -> u64 { sub(d.active+1,tab_count(d)) }
 
 priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
@@ -113,12 +116,23 @@ priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
     if d.hover== -2 { pill(c,plus+2.0,12.0,26.0,27.0,6.0,0x303747) }
     ui_label(c,"+",plus+8.0,19.0,18.0,MUTED,false)
     if d.mode==1 {
-        let p=if d.query.is_empty() { "Find in scrollback" } else { shorten(d.query,23) }
-        pill(c,d.w-280.0,9.0,268.0,33.0,9.0,0x242b35)
-        ui_label(c,p,d.w-265.0,21.0,13.0,BRIGHT,false)
-        ui_label(c,if d.choice==1 { "No match" } else { "↵   ⇧↵   ×" },d.w-91.0,21.0,12.0,if d.choice==1 { 0xff927e } else { ACCENT },false)
+        pill(c,d.w-324.0,9.0,312.0,33.0,9.0,0x242b35)
+        input_field(c,d,"Find in scrollback",d.w-311.0,21.0,if d.choice==1 { 140.0 } else { 208.0 },13.0)
+        if d.choice==1 { ui_label(c,"No match",d.w-163.0,21.0,11.0,0xff927e,false) }
+        box(c,d.w-97.0,16.0,1.0,19.0,0x3c4653)
+        let ink=if d.choice==1 || d.query.is_empty() { MUTED } else { ACCENT }
+        ui_label(c,"↑",d.w-87.0,20.0,15.0,ink,true)
+        ui_label(c,"↓",d.w-61.0,20.0,15.0,ink,true)
+        ui_label(c,"×",d.w-33.0,20.0,15.0,MUTED,false)
     } else {
-        ui_label(c,"◫",d.w-113.0,19.0,17.0,if d.hover== -3 { ACCENT } else { MUTED },false)
+        let split_ink=if d.hover== -3 { ACCENT } else { MUTED }
+        let search_ink=if d.hover== -5 { ACCENT } else { MUTED }
+        pill(c,d.w-149.0,21.0,11.5,11.5,5.75,search_ink)
+        pill(c,d.w-147.5,22.5,8.5,8.5,4.25,STRIP)
+        for j in 0..5u64 { pill(c,d.w-140.0+j.to_f64(),21.0-j.to_f64(),2.0,2.0,1.0,search_ink) }
+        pill(c,d.w-113.0,19.0,15.0,13.0,3.0,split_ink)
+        pill(c,d.w-111.5,20.5,12.0,10.0,1.75,STRIP)
+        box(c,d.w-106.0,20.0,1.5,11.0,split_ink)
         box(c,d.w-85.0,17.0,1.0,17.0,RULE)
         pill(c,d.w-70.0,12.0,53.0,27.0,6.0,if d.hover== -4 { 0x353d49 } else { 0x242a33 })
         ui_label(c,"⌘ P",d.w-56.0,21.0,12.0,BRIGHT,true)

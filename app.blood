@@ -34,15 +34,18 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     let profile=d.profile.clone()
     if d.mode==1 {
         if code==53 || (flags&CMD!=0 && code==3) { d.mode=0; d.chrome=true; return true }
-        if code==36 || (flags&CMD!=0 && code==5) { find(mut d,shift,true); return true }
-        if flags&CMD==0 || code==9 {
+        if code==36 || code==76 || code==125 || code==126 || (flags&CMD!=0 && code==5) {
+            find(mut d,shift || code==126,true)
+            return true
+        }
+        if flags&CMD==0 || code==9 || code==0 {
             edit_query(mut d,code,flags,to_text(Mac.chars(event)))
             find(mut d,true,false)
             return true
         }
     }
     if flags&CMD!=0 {
-        if code==3 { d.mode=1; d.query=""; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
+        if code==3 { d.mode=1; d.query=""; d.selected=false; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
         else if code==126 || code==125 { prompt_jump(mut d.tabs[t].panes[k],code==126); d.chrome=true }
         else if code==12 { request_quit(mut d) }
         else if code==8 {
@@ -122,12 +125,18 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
     }
     if d.mode==1 && kind==1 {
         let at=Mac.location(ev)
-        d.mode=0
         d.chrome=true
-        if at.x>=d.w-280.0 && d.h-at.y<TOP { return false }
+        if d.h-at.y<TOP && at.x>=d.w-324.0 {
+            if at.x>=d.w-42.0 { d.mode=0 }
+            else if at.x>=d.w-96.0 { find(mut d,at.x<d.w-69.0,true) }
+            else { d.selected=false }
+            return false
+        }
+        d.mode=0
+        if d.h-at.y<TOP && at.x>=84.0 { return false }
     }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==35 {
-        d.mode=2; d.query=""; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
+        d.mode=2; d.query=""; d.selected=false; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
         return false
     }
     if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }

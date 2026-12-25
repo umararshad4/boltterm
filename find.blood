@@ -83,12 +83,17 @@ priv fn prompt_jump(mut p:Pane,previous:bool) {
     p.dirty=true
 }
 priv fn edit_query(mut d:Desk,code:u16,flags:u64,text:str) needs { Mac } {
+    if code==0 && flags&CMD!=0 { d.selected=true; d.chrome=true; return }
+    let typing=flags&(CTRL|CMD)==0 && !text.is_empty() && text.byte(0)>=32 && text.byte(0)!=127
+    let pasting=code==9 && flags&CMD!=0
+    if code==32 && flags&CTRL!=0 || (d.selected && (typing || pasting || code==51 || code==117)) { d.query="" }
+    d.selected=false
     if code==51 {
         if !d.query.is_empty() { d.query=d.query[0..std.text.prev_grapheme(d.query,d.query.len())].clone() }
-    } else if code==9 && flags&CMD!=0 {
+    } else if pasting {
         let query=clipboard_text()
         d.query.push(query[0..query.floor_char_boundary(std.num.min(128,query.len()))])
-    } else if flags&(CTRL|CMD)==0 && !text.is_empty() && text.byte(0)>=32 && text.byte(0)!=127 {
+    } else if typing {
         d.query.push(text)
     }
     if d.query.len()>128 { d.query=d.query[0..d.query.floor_char_boundary(128)].clone() }

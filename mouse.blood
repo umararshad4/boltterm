@@ -2,8 +2,10 @@ namespace boltterm
 
 priv fn hit_tab(d:Desk,x:f64,y:f64) -> i64 {
     if y>=TOP || x<84.0 { return -1 }
+    if d.mode==1 && x>=d.w-324.0 { return -1 }
     if x>=d.w-80.0 { return -4 }
     if x>=d.w-125.0 { return -3 }
+    if x>=d.w-159.0 { return -5 }
     if x<90.0 { return -1 }
     let advance=tab_width(d)
     let k=((x-90.0)/advance).to_u64()
@@ -66,7 +68,8 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         } else if hover== -2 || hover== -3 {
             let profile=d.profile.clone()
             add_shell(mut d,profile,hover== -3,flags&SHIFT!=0,m)
-        } else if hover== -4 { d.mode=2; d.query=""; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
+        } else if hover== -4 { d.mode=2; d.query=""; d.selected=false; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
+        else if hover== -5 { d.mode=1; d.query=""; d.selected=false; d.choice=0; d.hover= -1; d.chrome=true }
         else { Mac.drag(ui.win,ev) }
         return true
     }

@@ -108,8 +108,7 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
     pill(c,1.0,1.0,w-2.0,h-2.0,12.0,0x1c212b)
     box(c,1.0,h-53.0,w-2.0,1.0,0x303746)
     ui_label(c,"ϟ",21.0,h-34.0,21.0,ACCENT,true)
-    let query=if d.query.is_empty() { "Type a command…" } else { shorten(d.query,38) }
-    ui_label(c,query,47.0,h-32.0,15.0,if d.query.is_empty() { MUTED } else { BRIGHT },false)
+    input_field(c,d,"Type a command…",47.0,h-32.0,w-110.0,15.0)
     pill(c,w-49.0,h-37.0,32.0,20.0,5.0,0x2b3341)
     ui_label(c,"esc",w-42.0,h-31.0,11.0,MUTED,false)
     let actions=choices(d.query)
@@ -144,7 +143,7 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
 }
 priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs } {
     let t=d.active; let k=d.tabs[t].focus
-    d.mode=0; d.query=""; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
+    d.mode=0; d.query=""; d.selected=false; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
     let profile=d.profile.clone()
     match n {
         0 | 1 | 2 => add_shell(mut d,profile,n!=0,n==2,m),
