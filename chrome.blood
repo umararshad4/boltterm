@@ -1,0 +1,147 @@
+namespace boltterm
+
+priv const STRIP:u32=0x171b22
+priv const RULE:u32=0x272d36
+priv const MUTED:u32=0x93a0b2
+priv const BRIGHT:u32=0xeff4fa
+
+priv struct Scene {
+    top:Canvas,foot:Canvas,views:Vec<Surface>,divider:Option<Canvas>=.None,
+    popup:Option<Canvas>=.None,bars:Vec<Canvas>
+}
+priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
+    let top=canvas(ui.root,Rect {x:0.0,y:d.h-TOP,w:d.w,h:TOP},d.scale)
+    let foot=canvas(ui.root,Rect {x:0.0,y:0.0,w:d.w,h:FOOT},d.scale)
+    Scene {top:top,foot:foot,views:[surface(),surface()],bars:[]}
+}
+priv fn release_scene(mut sc:Scene) needs { Draw,Mac } {
+    dispose(sc.top); dispose(sc.foot)
+    if sc.popup is .Some(c) { dispose(c) }
+    if sc.divider is .Some(c) { dispose(c) }
+    for c in sc.bars { dispose(c) }
+    for v in mut sc.views { clear_surface(mut v) }
+}
+
+priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Draw,Pty } {
+    release_scene(mut sc)
+    sc=scene(ui,d)
+    let tab=d.active
+    let count=d.tabs[tab].panes.len()
+    for i in 0..count {
+        let r=bounds(d,i)
+        let w=width_in(r.w,m.cw)
+        let h=height_in(r.h,m.ch)
+        d.tabs[tab].panes[i].rect=r
+        if d.tabs[tab].panes[i].s.g.w!=w || d.tabs[tab].panes[i].s.g.h!=h {
+            fit(mut d.tabs[tab].panes[i].s,w,h)
+            let _=resize_pty(d.tabs[tab].panes[i].shell,w,h)
+            d.tabs[tab].panes[i].sel=Selection {}
+        }
+        d.tabs[tab].panes[i].dirty=true
+        layout(mut sc.views[i],ui.root,m,d.scale,d.h+TOP-r.y,r.x,w,h)
+        let bar=canvas(ui.root,Rect {x:r.x+r.w+2.0,y:d.h-r.y-r.h,w:4.0,h:r.h},d.scale)
+        Mac.hide(bar.layer,1)
+        sc.bars.push(bar)
+        if i==1 {
+            let stacked=d.tabs[tab].stacked
+            let rect=if stacked { Rect {x:PAD,y:d.h-r.y+5.0,w:r.w,h:1.0} }
+                else { Rect {x:r.x-10.0,y:d.h-r.y-r.h,w:1.0,h:r.h} }
+            let divider=canvas(ui.root,rect,d.scale)
+            box(divider,0.0,0.0,rect.w,rect.h,RULE)
+            show(divider)
+            sc.divider=.Some(divider)
+        }
+    }
+    d.layout=false
+    d.chrome=true
+}
+
+priv fn title_for(p:Pane,home:str) -> str {
+    let cwd=p.s.cwd
+    if cwd==home { return "~" }
+    if !cwd.is_empty() { return std.path.file_name(cwd) ?? cwd.clone() }
+    if !p.s.title.is_empty() { return p.s.title.clone() }
+    if p.profile=="exec" { "process" } else { "zsh" }
+}
+priv fn shorten(text:str,lim:u64) -> str {
+    if text.len()<=lim { return text.clone() }
+    let n=text.floor_char_boundary(sub(lim,1))
+    "${text[0..n]}…"
+}
+priv fn tab_width(d:Desk) -> f64 {
+    let space=d.w-248.0
+    std.f64.floor(std.num.clamp(space/d.tabs.len().to_f64(),84.0,198.0))
+}
+priv fn tab_count(d:Desk) -> u64 { std.num.min(d.tabs.len(),((d.w-248.0)/tab_width(d)).to_u64()) }
+priv fn first_tab(d:Desk) -> u64 { sub(d.active+1,tab_count(d)) }
+
+priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
+    let c=sc.top
+    box(c,0.0,0.0,d.w,TOP,STRIP)
+    box(c,0.0,0.0,d.w,1.0,RULE)
+    let step=tab_width(d)
+    let count=tab_count(d)
+    let first=first_tab(d)
+    for k in 0..count {
+        let i=first+k
+        let x=90.0+k.to_f64()*step
+        let current=d.active==i
+        let over=d.hover==i.to_i64()
+        if current || over {
+            pill(c,x,9.0,step-4.0,33.0,8.0,if current { 0x292f3a } else { 0x20252e })
+        }
+        let tab=d.tabs[i]
+        let pane=tab.panes[tab.focus]
+        let name=shorten(title_for(pane,d.paths.home),((step-59.0)/8.0).to_u64())
+        let icon=if tab.panes.len()>1 { "◫" } else { "›_" }
+        ui_label(c,icon,x+11.0,21.0,13.0,if current { ACCENT } else { MUTED },true)
+        ui_label(c,name,x+33.0,21.0,12.5,if current { BRIGHT } else { MUTED },current)
+        if current || over { ui_label(c,"×",x+step-24.0,20.0,14.0,MUTED,false) }
+    }
+    let plus=90.0+count.to_f64()*step
+    ui_label(c,"+",plus+8.0,19.0,18.0,MUTED,false)
+    if d.mode==1 {
+        let p=if d.query.is_empty() { "Find in scrollback" } else { shorten(d.query,23) }
+        pill(c,d.w-280.0,9.0,268.0,33.0,9.0,0x242b35)
+        ui_label(c,p,d.w-265.0,21.0,13.0,BRIGHT,false)
+        ui_label(c,if d.choice==1 { "No match" } else { "↵   ⇧↵   ×" },d.w-91.0,21.0,12.0,if d.choice==1 { 0xff927e } else { ACCENT },false)
+    } else {
+        ui_label(c,"◫",d.w-113.0,19.0,17.0,if d.hover== -3 { ACCENT } else { MUTED },false)
+        box(c,d.w-85.0,17.0,1.0,17.0,RULE)
+        pill(c,d.w-70.0,12.0,53.0,27.0,6.0,if d.hover== -4 { 0x353d49 } else { 0x242a33 })
+        ui_label(c,"⌘ P",d.w-56.0,21.0,12.0,BRIGHT,true)
+    }
+    show(c)
+    let f=sc.foot
+    box(f,0.0,0.0,d.w,FOOT,STRIP)
+    box(f,0.0,FOOT-1.0,d.w,1.0,RULE)
+    let active=d.tabs[d.active]
+    let pane=active.panes[active.focus]
+    let g=pane.s.g
+    let status=if d.flash!=0 { 0xffba70u32 } else if pane.s.exit_code!=0 { 0xff818au32 } else { ACCENT }
+    pill(f,16.0,11.0,6.0,6.0,3.0,status)
+    let profile=match pane.profile { "personal"=>"Personal", "omz"=>"Oh My Zsh", "exec"=>"Process", _=>"Fast" }
+    ui_label(f,profile,30.0,10.0,11.5,BRIGHT,true)
+    let prefix=if pane.profile=="fast" { 73.0 } else { 111.0 }
+    let path=if pane.s.cwd==d.paths.home { "~" }
+        else if pane.s.cwd.starts_with("${d.paths.home}/") { "~${pane.s.cwd[d.paths.home.len()..pane.s.cwd.len()]}" }
+        else { pane.s.cwd.clone() }
+    let loc=if g.offset==0 { shorten(path,((d.w-330.0)/8.0).to_u64()) } else { "↑  ${g.offset} lines back" }
+    ui_label(f,loc,prefix,10.0,11.5,MUTED,false)
+    let flag=if active.panes.len()==2 { "Pane ${active.focus+1} / 2" } else if pane.s.alt { "Alternate" } else if pane.s.exit_code>0 { "Exit ${pane.s.exit_code}" } else { "UTF-8" }
+    ui_label(f,flag,d.w-190.0,10.0,11.0,MUTED,false)
+    ui_label(f,"${g.w} × ${g.h}",d.w-105.0,10.0,11.0,MUTED,false)
+    ui_label(f,"ϟ",d.w-29.0,8.0,15.0,ACCENT,true)
+    show(f)
+}
+
+priv fn scroll_bar(bar:Canvas,p:Pane) needs { Mac,Draw } {
+    let g=p.s.g
+    if g.offset==0 { Mac.hide(bar.layer,1); return }
+    Mac.hide(bar.layer,0)
+    let h=std.num.max(18.0,bar.height*g.h.to_f64()/g.lines.len().to_f64())
+    let y=(bar.height-h)*g.offset.to_f64()/(g.lines.len()-g.h).to_f64()
+    box(bar,0.0,0.0,4.0,bar.height,PAPER)
+    pill(bar,0.0,y,4.0,h,2.0,0x546071)
+    show(bar)
+}
