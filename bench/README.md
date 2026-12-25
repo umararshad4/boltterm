@@ -1,15 +1,18 @@
 # Measuring BoltTerm
 
-[View the measured results](results.md) or inspect the [raw trials](trials.csv).
+[View the measured results](results.md) or inspect [run A](output-a.csv) and [run B](output-b.csv). The [earlier results](earlier-results.md) used [these trials](trials.csv).
 
 The [workload](main.blood) and [launcher](driver.blood) are Blood programs. Use the comparison script on macOS from the repo root. Close unrelated terminal windows first and avoid typing during the run. It launches a separate window per trial. No component changes competitor preferences.
 
 ```sh
 make
-/bin/zsh -f bench/compare.zsh 8 > trials.csv
+/bin/zsh -f bench/compare.zsh 8 > local-a.csv
+/bin/zsh -f bench/compare.zsh 8 > local-b.csv
+make report
+build/report local-a.csv local-b.csv
 ```
 
-Run `make report` to verify the recorded CSV and print the comparison table. To check a new run, use `build/report trials.csv` after building the report. The [Blood report tool](report/main.blood) validates the header, positive sample values, complete rounds and unique trial numbers. A set with a missing or duplicated entry fails the check.
+`make report` checks and summarizes the two committed CSVs. The [Blood report tool](report/main.blood) also accepts one or more independent runs. It checks the header, positive samples, complete rounds and unique trial numbers within each file. It rejects identical input files, combines individual samples for medians and pairs BoltTerm with Ghostty by file and round number. Ties count as neither terminal winning. For desktop results, keep the screen unlocked throughout both passes and record the power and display state.
 
 The runner accepts absolute paths in BOLTTERM_BIN, GHOSTTY_BIN, ALACRITTY_BIN and KITTY_BIN. Default paths are build/boltterm plus the three standard application paths under /Applications. Supply trusted local binaries. The script does not download or install anything.
 

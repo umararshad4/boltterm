@@ -4,6 +4,8 @@ A native macOS terminal for Apple Silicon. The terminal emulator, PTY manager, i
 
 [Measured comparison with Ghostty, Alacritty and kitty](bench/results.md) · [Reproduce the benchmark](bench/README.md)
 
+On an Apple M1 on battery with the screen locked, BoltTerm processed 100,000 plain rows in 50.83 ms and 40,000 styled rows in 13.64 ms at the median. Ghostty measured 56.45 ms and 17.97 ms in the same two runs. These are PTY processing times. Display latency is excluded.
+
 ## Start
 
 Open BoltTerm.app or launch a session from a terminal.
@@ -64,7 +66,7 @@ make package
 make install
 ```
 
-The terminal reads the focused PTY on an interruptible Blood task while AppKit waits for input. During bursts, a bounded queue lets reading overlap with parsing and drawing. Background panes have shorter read budgets. The render diagnostic checks row reuse and the desktop test checks cancellation while switching split panes.
+The terminal reads the focused PTY on an interruptible Blood task while AppKit waits for input. During bursts, a bounded pool of reusable buffers lets reading overlap with parsing and drawing. The renderer receives a snapshot of the visible rows. Common single-column text shares style information, while wide glyphs, combining marks and cursor edits expand to full cells. Background panes have shorter read budgets. The render diagnostic checks row reuse and the desktop test checks cancellation while switching split panes.
 
 The desktop test requires zoxide and zsh-autosuggestions. It opens real PTYs with a temporary home, tests completion, suggestion acceptance, navigation and history, creates splits and tabs, searches the screen and edits a fixture in Vim. Packaging runs this again on the extracted ZIP. Installation is scoped to ~/Applications and ~/.local/bin. It does not change the system default terminal.
 
