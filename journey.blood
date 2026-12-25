@@ -36,7 +36,44 @@ priv fn await_prompt(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,n:u64,needle
     false
 }
 
-priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Menu,Draw,Mac,Pty,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+// Alternate focus while interrupting the idle poll with an AppKit event.
+// These events stay in the test process. Every transfer must preserve pane order.
+priv fn exercise_idle(w:Window,mut d:Desk) -> bool needs { Mac,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
+    let mode=ns("kCFRunLoopDefaultMode")
+    let b=bridge(mode)
+    if b.watcher==0 { return false }
+    defer close_bridge(b)
+    let ch=std.sync.Channel.new<Pane>(1)
+    defer std.sync.Channel.release(move ch)
+    let left=d.tabs[0].panes[0].id; let right=d.tabs[0].panes[1].id
+    for i in 0..32u64 {
+        refocus(mut d,i%2)
+        let ev=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,2140,0,0)
+        Mac.post(w.app,ev,1)
+        let start=std.sys.Clock.now()
+        let now=wait_for_event(w,mut d,mode,0.4,b,ch)
+        if now==0 || d.quit || std.sys.Clock.now()-start>=300000000 { return false }
+        if d.tabs[0].panes[0].id!=left || d.tabs[0].panes[1].id!=right || ch.len()!=0 { return false }
+    }
+    // Let both shells produce output while the right pane owns the worker.
+    send_input(mut d.tabs[0].panes[0],"echo background-is-ready\r")
+    send_input(mut d.tabs[0].panes[1],"echo foreground-is-ready\r")
+    let buf:[u8;8192]=[0;8192]
+    let start=std.sys.Clock.now()
+    while std.sys.Clock.now()-start<3000000000 {
+        let _=arm_except(mut d,mode,right)
+        let raw=wait_for_event(w,mut d,mode,0.05,b,ch)
+        if d.quit { return false }
+        if raw!=0 && Mac.kind(Obj {raw:raw})!=15 { Mac.send(w.app,Obj {raw:raw}) }
+        let _=output(mut d,mut buf,std.sys.Clock.now())
+        if d.quit || d.tabs[0].panes.len()!=2 { return false }
+        if contains_line(d.tabs[0].panes[0].s,"background-is-ready",true) &&
+            contains_line(d.tabs[0].panes[1].s,"foreground-is-ready",true) { return true }
+    }
+    false
+}
+
+priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Draw,Mac,Pty,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     if std.sys.Env.var("BOLTTERM_QA")!=.Some("1") || !std.sys.Fs.exists("${d.paths.home}/.boltterm-test-home")? { return 2 }
     let w=window()
     menu_bar(w.app)
@@ -101,6 +138,8 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Menu,Draw,Mac,Pty,std
     if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs[0].panes.len()!=2 { return 14 }
     if !d.tabs[0].panes[1].s.cwd.ends_with("/navigation-sample") { return 15 }
     std.sys.Stdio.write_out("zoxide jump and split cwd passed\n")?
+    if !exercise_idle(w,mut d) { return 26 }
+    std.sys.Stdio.write_out("Idle cancellation, alternating focus and simultaneous output passed\n")?
     press(w,mut d,m,17,CMD,"t")
     if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs.len()!=2 { return 16 }
     press(w,mut d,m,18,CMD,"1")
