@@ -112,6 +112,7 @@ Package {
         "stringForType:",
         "stringWithUTF8String:",
         "systemFontOfSize:weight:",
+        "tcgetpgrp",
         "toggleFullScreen:",
         "type",
         "unsetenv",

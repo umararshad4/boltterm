@@ -18,6 +18,7 @@ priv extern service Pty {
     fn write(fd:i32,@ptr bytes:[u8],count:u64) -> i64 fails { std.os.Errno } = "write"
     fn close(fd:i32) -> i32 = "close"
     fn wait(pid:i32,mut status:i32,flags:i32) -> i32 = "waitpid"
+    fn group(fd:i32) -> i32 = "tcgetpgrp"
     fn kill(pid:i32,sig:i32) -> i32 = "kill"
     fn env(key:std.ffi.CStr,value:std.ffi.CStr,overwrite:i32) -> i32 = "setenv"
     fn unset(key:std.ffi.CStr) -> i32 = "unsetenv"
@@ -28,9 +29,14 @@ priv struct Shell {
 }
 
 priv fn spawn(dir:str,args:Vec<str>,cols:u64,rows:u64) -> Option<Shell> needs { Pty,std.mem.Arena } {
+    spawn_program(dir,"/bin/zsh",args,cols,rows)
+}
+
+priv fn spawn_program(dir:str,command:str,args:Vec<str>,cols:u64,rows:u64) -> Option<Shell> needs { Pty,std.mem.Arena } {
+    if !command.starts_with("/") { return .None }
     let cwd=std.ffi.CStr.from_str(dir) ?? return .None
-    let exe=c"/bin/zsh"
-    let argv:Vec<u64>=[c"zsh".as_ptr()]
+    let exe=std.ffi.CStr.from_str(command) ?? return .None
+    let argv:Vec<u64>=[exe.as_ptr()]
     for arg in args { argv.push((std.ffi.CStr.from_str(arg) ?? return .None).as_ptr()) }
     argv.push(0)
     let size=WindowSize { rows:rows.to_u16(),cols:cols.to_u16() }
