@@ -1,0 +1,145 @@
+namespace boltterm
+
+priv fn osc(mut s:Screen) {
+    if s.too_long { return }
+    let text=s.osc.to_str() ?? return
+    let sep=std.text.find(text,";") ?? return
+    let tag=text[0..sep]
+    let value=text[sep+1..text.len()]
+    if tag=="0" || tag=="2" {
+        let n=value.floor_char_boundary(std.num.min(128,value.len()))
+        s.title=value[0..n].clone()
+    } else if tag=="7" && value.starts_with("file://localhost/") {
+        // For display only. Never interpolate a child-provided path into a command.
+        s.cwd=value[16..value.len()].clone()
+    } else if tag=="133" {
+        if value=="A" || value.starts_with("A;") {
+            s.prompt_count+=1
+            let i=live(s.g,s.g.y)
+            s.g.lines[i].prompt=true
+        } else if value.starts_with("D;") { s.exit_code=std.num.parse_u64(value[2..value.len()]) ?? 0 }
+    } else if tag=="10" && value=="?" { reply(mut s,"\x1b]10;rgb:dbdb/e2e2/eded\x1b\\") }
+    else if tag=="11" && value=="?" { reply(mut s,"\x1b]11;rgb:1010/1313/1919\x1b\\") }
+    // OSC 52 clipboard reads/writes and unknown extensions are deliberately ignored.
+}
+priv fn escape_code(mut s:Screen,b:u8) {
+    s.state=0
+    let x=s.g.x; let y=s.g.y
+    match b {
+        91 => start_csi(mut s),
+        93 => { s.state=3; s.osc.clear(); s.too_long=false },
+        80 | 88 | 94 | 95 => { s.state=5 },
+        40 => { s.state=7 },
+        41 | 42 | 43 | 35 | 37 => { s.state=8 },
+        55 => { s.g.sx=x; s.g.sy=y },
+        56 => { let a=s.g.sx; let d=s.g.sy; move_to(mut s.g,a,d) },
+        68 => down(mut s.g),
+        69 => { s.g.x=0; down(mut s.g) },
+        77 => {
+            if y==s.g.top {
+                let bottom=s.g.bottom
+                shift_rows(mut s.g,y,bottom,1,false,false)
+            } else { move_to(mut s.g,x,sub(y,1)) }
+        },
+        90 => reply(mut s,"\x1b[?1;2c"),
+        99 => {
+            let version=s.generation
+            s=screen(s.g.w,s.g.h,s.history)
+            s.generation=version+1
+        },
+        27 => { s.state=1 },
+        _ => {},
+    }
+}
+priv fn control_byte(mut s:Screen,b:u8) {
+    s.join=false
+    let x=s.g.x; let y=s.g.y
+    match b {
+        7 => { s.bell=true },
+        8 => move_to(mut s.g,sub(x,1),y),
+        9 => move_to(mut s.g,(x/8+1)*8,y),
+        10 | 11 | 12 => { down(mut s.g) },
+        13 => { s.g.x=0; s.g.pending=false },
+        14 => { s.lineart=true },
+        15 => { s.lineart=false },
+        27 => { s.state=1 },
+        _ => {},
+    }
+}
+priv fn feed(mut s:Screen,bytes:[u8]) {
+    let i:u64=0
+    while i<bytes.len() {
+        let b=bytes[i]
+        if s.state==0 {
+            if s.want>0 {
+                if b&192==128 {
+                    s.cp=(s.cp<<6u32) | (b&63).to_u32()
+                    s.len+=1
+                    if s.len==s.want {
+                        let cp=std.text.scalar_char(s.want,s.len,s.cp,true)
+                        glyph(mut s,cp)
+                        s.want=0
+                    }
+                    i+=1
+                    continue
+                }
+                s.want=0
+                glyph(mut s,0xfffd)
+            }
+            if b>=32 && b<127 {
+                if !s.lineart && !s.insert && !s.join {
+                    i=ascii(mut s.g,bytes,i)
+                    s.graphic=bytes[i-1].to_u32()
+                    continue
+                }
+                glyph(mut s,if s.lineart { graphics(b) } else { b.to_u32() })
+            } else if b<32 { control_byte(mut s,b) }
+            else if b>=194 && b<=244 {
+                s.want=if b<224 { 2 } else if b<240 { 3 } else { 4 }
+                s.len=1
+                s.cp=if b<224 { (b&31).to_u32() } else if b<240 { (b&15).to_u32() } else { (b&7).to_u32() }
+            } else if b>=128 { glyph(mut s,0xfffd) }
+        } else if s.state==1 { escape_code(mut s,b) }
+        else if s.state==2 { csi_byte(mut s,b) }
+        else if s.state==3 {
+            if b==7 { s.state=0; osc(mut s) }
+            else if b==27 { s.state=4 }
+            else if b>=32 && b!=127 {
+                if s.osc.len()<4096 { s.osc.push_byte(b) }
+                else { s.too_long=true }
+            }
+        } else if s.state==4 {
+            s.state=0
+            if b==92 { osc(mut s) } else { escape_code(mut s,b) }
+        } else if s.state==5 { if b==27 { s.state=6 } else if b==24 || b==26 { s.state=0 } }
+        else if s.state==6 { s.state=if b==92 { 0 } else { 5 } }
+        else { if s.state==7 { s.lineart=b==48 }; s.state=0 }
+        i+=1
+    }
+}
+
+test "same Unicode and control sequences across every two-chunk split" {
+    let message:str="hÉλ界\x1b[38;2;3;4;5m!\x1b[0m\r\n\x1b]2;build\x1b\\ok\x1b[6n"
+    let data:[u8]=message
+    for split in 0..data.len()+1 {
+        let s=screen(40,6,20)
+        feed(mut s,data[0..split])
+        feed(mut s,data[split..data.len()])
+        assert s.g.lines[0].cells[5].fg==0x030405
+        assert row_text(s.g.lines[0],s.suffixes,0,40)=="hÉλ界!"
+        assert s.title=="build" && s.answer.to_str()?=="\x1b[2;3R"
+    }
+}
+test "erase, save/restore, mouse, alt screen, clipboard rejection and prompts" {
+    let s=screen(40,8,50)
+    feed(mut s,"hello\x1b[2D\x1b[K\x1b[?1049hshadow\x1b[?1049l\x1b[?1006;1002h")
+    feed(mut s,"\x1b]52;c;ignored\x07\x1b]7;file://localhost/tmp\x07\x1b]133;A\x07")
+    assert s.cwd=="/tmp" && s.prompt_count==1 && s.answer.is_empty()
+    assert row_text(s.g.lines[0],s.suffixes,0,40)=="hel"
+    assert s.mouse==1002 && s.sgr_mouse
+}
+test "bad UTF-8 is replaced without eating subsequent text" {
+    let s=screen(4,2,0)
+    feed(mut s,[226u8,65,255,66])
+    assert row_text(s.g.lines[0],s.suffixes,0,4)=="�A�B"
+}
