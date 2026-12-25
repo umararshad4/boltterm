@@ -88,6 +88,7 @@ Package {
         "initWithContentRect:styleMask:backing:defer:",
         "initWithString:attributes:",
         "ioctl",
+        "isHidden",
         "isKeyWindow",
         "isMiniaturized",
         "isVisible",

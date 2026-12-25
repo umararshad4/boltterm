@@ -66,6 +66,7 @@ priv extern service Mac {
     @objc("appearanceNamed:") fn named(o:Obj,s:Obj) -> Obj
     @objc("setAcceptsMouseMovedEvents:") fn mouse_move(o:Obj,n:i8)
     @objc("isKeyWindow") fn is_key(o:Obj) -> i8
+    @objc("isHidden") fn hidden(o:Obj) -> i8
     @objc("isVisible") fn visible(o:Obj) -> i8
     @objc("isMiniaturized") fn mini(o:Obj) -> i8
     @objc("windowNumber") fn number(o:Obj) -> i64

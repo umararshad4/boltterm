@@ -206,6 +206,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
     let next=start
     let burst=false
     let events=start
+    let echo_until:u64=0
     present(w)
     if demo { std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")? }
     while !d.quit {
@@ -218,7 +219,8 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
         if changed { last=now }
         // A temporarily empty pipe does not mean the producer has finished.
         // Coalesce visual frames while keeping parser replies independent.
-        if now>=next || d.layout || d.chrome || burst {
+        if now>=next || d.layout || d.chrome || (changed && now<echo_until) {
+            if changed { echo_until=0 }
             paint(w,mut d,mut sc,mut m,now)
             next=now+8000000
         }
@@ -227,7 +229,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
         if !changed && now-last<10000000 {
             let tab=d.tabs[d.active]
             let watcher=Watch {fd:tab.panes[tab.focus].shell.fd}
-            if Pty.poll(mut watcher,1,1)>0 && !burst { continue }
+            if !burst && Pty.poll(mut watcher,1,1)>0 { continue }
         }
         let wait=if changed || burst || now-last<10000000 { 0.0 }
             else if arm(mut d,mode) { if d.flash!=0 || !d.retired.is_empty() { 0.05 } else { 0.4 } }
@@ -237,10 +239,14 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
         if raw!=0 {
             let event=Obj {raw:raw}
             burst=handle(w,mut d,event,m)
-            if burst || Mac.kind(event)==10 || Mac.kind(event)==6 || Mac.kind(event)==22 { last=now }
+            if burst || Mac.kind(event)==10 || Mac.kind(event)==6 || Mac.kind(event)==22 { last=std.sys.Clock.now() }
+            if burst { echo_until=last+50000000 }
             if Mac.kind(event)==1 || Mac.kind(event)==2 || Mac.kind(event)==10 { next=0 }
             Mac.update(w.app)
-            if Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && now-start>1000000000 { break }
+            if Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && Mac.hidden(w.app)==0 && now-start>100000000 {
+                request_quit(mut d)
+                if !d.quit { present(w) }
+            }
         }
     }
     0
