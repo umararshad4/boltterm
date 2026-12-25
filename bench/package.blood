@@ -1,0 +1,7 @@
+Package {
+    name: "meter"
+    version: "0.1.0"
+    toolchain: "0.0.23"
+    entry: "meter.main"
+    ffi: Ffi { symbols: ["read","poll","tcgetattr","tcsetattr","cfmakeraw","clock_gettime_nsec_np"] }
+}

@@ -1,0 +1,73 @@
+namespace meter
+
+@repr(C)
+@derive(Copy)
+priv struct Watch { fd:i32=0, events:i16=1, revents:i16=0 }
+priv extern service Tty {
+    fn get(fd:i32,@ptr mut t:[u64]) -> i32 = "tcgetattr"
+    fn set(fd:i32,when:i32,@ptr t:[u64]) -> i32 = "tcsetattr"
+    fn raw(@ptr mut t:[u64]) = "cfmakeraw"
+    fn poll(mut watch:Watch,count:u32,ms:i32) -> i32 = "poll"
+    fn read(fd:i32,@ptr mut data:[u8],n:u64) -> i64 = "read"
+    fn now(clock:i32) -> u64 = "clock_gettime_nsec_np"
+}
+
+priv fn exchange(data:str) -> str needs { Tty,std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(data)?
+    let buf:[u8;128]=[0;128]
+    let response=std.bytes.Bytes.new()
+    let item=Watch {}
+    while response.len()<256 {
+        if Tty.poll(mut item,1,4000)<=0 { return "" }
+        let n=Tty.read(0,mut buf,128)
+        if n<1 { return "" }
+        response.push_bytes(buf[0..n.to_u64()])
+        if buf[n.to_u64()-1]==82 { return response.to_str() ?? "" }
+    }
+    ""
+}
+priv fn burst(text:str,count:u64,expected:str) -> u64 needs { Tty,std.sys.Stdio } fails { std.sys.IoError } {
+    let chunk=std.text.with_capacity(text.len()*250)
+    for _ in 0..250 { chunk.push(text) }
+    let began=Tty.now(8)
+    for _ in 0..count/250 { std.sys.Stdio.write_out(chunk)? }
+    if exchange("\x1b[6n")?!=expected { return 0 }
+    Tty.now(8)-began
+}
+pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock } fails { std.sys.IoError } {
+    provide { Tty } {
+        let start=Tty.now(8)
+        let file=std.sys.Env.arg(0) ?? return 2
+        let orig:[u64;32]=[0;32]
+        if Tty.get(0,mut orig)!=0 { return 2 }
+        let raw=orig
+        Tty.raw(mut raw)
+        if Tty.set(0,0,raw)!=0 { return 2 }
+        defer { let _=Tty.set(0,0,orig) }
+        let size=exchange("\x1b[999;999H\x1b[6n")?
+        let ready=Tty.now(8)
+        std.sys.write_text(file,"$start\t$ready\t${std.json.encode(size)}\n")?
+        if size.is_empty() { return 1 }
+        std.sys.Clock.sleep(std.time.millis(200))
+        let dimensions=exchange("\x1b[999;999H\x1b[6n")?
+        if dimensions!="\x1b[30;100R" {
+            std.sys.write_text(file,"size\t${std.json.encode(dimensions)}\n")?
+            return 2
+        }
+        let samples:Vec<u64>=[]
+        for i in 0..144u64 {
+            let text="\x1b[2;1H${i%10}\x1b[6n"
+            let before=Tty.now(8)
+            if exchange(text)?!="\x1b[2;2R" { return 1 }
+            if i>=16 { samples.push(Tty.now(8)-before) }
+        }
+        let ascii=burst("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde\r\n",100000,"\x1b[30;1R")?
+        let color=burst("\x1b[38;2;116;225;182mINFO\x1b[0m GET /v1/sessions 200 \x1b[33m124us\x1b[0m · refresh\r\n",40000,"\x1b[30;1R")?
+        if ascii==0 || color==0 { return 1 }
+        let report="$start\t$ready\t$ascii\t$color"
+        for n in samples { report.push("\t$n") }
+        report.push("\n")
+        std.sys.write_text(file,report)?
+        0
+    }
+}
