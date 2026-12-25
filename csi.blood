@@ -45,7 +45,7 @@ priv fn clear_history(mut g:Grid) {
     }
     g.lines=move rows
     g.base=0
-    g.offset=0
+    g.offset=0; g.fraction=0.0
     g.serial+=1
 }
 priv fn erase_display(mut g:Grid,n:u32) {

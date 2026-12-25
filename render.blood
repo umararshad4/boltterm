@@ -10,21 +10,35 @@ priv struct Paint {
     surface:Canvas,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
 }
 priv struct Surface {
-    rows:Vec<Paint>, snapshots:Vec<Vec<Cell>>,generation:u64=0,identity:u64=0,redraws:u64=0
+    rows:Vec<Paint>, snapshots:Vec<Vec<Cell>>,generation:u64=0,identity:u64=0,redraws:u64=0,
+    clip:Obj=Obj {raw:0},content:Obj=Obj {raw:0},scale:f64=1.0,shift:f64=0.0,
+    head:u64=0,scrolls:u64=0,offset:u64=0
 }
 priv fn surface() -> Surface { Surface {rows:[],snapshots:[]} }
 priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
     for row in view.rows { dispose(row.surface) }
     view.rows.clear()
     view.snapshots.clear()
+    if view.clip.raw!=0 { Mac.remove(view.clip) }
+    view.clip=Obj {raw:0}
+    view.content=Obj {raw:0}
+    view.head=0; view.shift=0.0
     view.generation=0
 }
 priv fn layout(mut view:Surface,root:Obj,m:Metrics,scale:f64,height:f64,left:f64,cols:u64,rows:u64) needs { Draw,Mac } {
     clear_surface(mut view)
     let width=cols.to_f64()*m.cw
-    for i in 0..rows {
-        let y=height-TOP-(i+1).to_f64()*m.ch
-        let c=canvas(root,Rect {x:left,y:y,w:width,h:m.ch},scale)
+    let h=rows.to_f64()*m.ch
+    view.scale=scale
+    view.clip=layer(root,scale)
+    Mac.frame(view.clip,Rect {x:left,y:height-TOP-h,w:width,h:h})
+    Mac.clip(view.clip,1)
+    view.content=layer(view.clip,scale)
+    Mac.frame(view.content,Rect {x:0.0,y:0.0,w:width,h:h})
+    // One extra row sits immediately above the clipped viewport.
+    for i in 0..rows+1 {
+        let y=if i==rows { h } else { h-(i+1).to_f64()*m.ch }
+        let c=canvas(view.content,Rect {x:0.0,y:y,w:width,h:m.ch},scale)
         view.rows.push(Paint {surface:c})
         view.snapshots.push(Vec.with_capacity(cols))
     }
@@ -103,13 +117,37 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
     view.identity=identity
     let lo=std.num.min(sel.anchor,sel.end); let hi=std.num.max(sel.anchor,sel.end)
     let origin=s.g.lines.len()-s.g.h-s.g.offset
-    for y in 0..std.num.min(s.g.h,view.rows.len()) {
-        let i=visible(s.g,y)
+    let count=s.g.h+1
+    if count!=view.rows.len() { return }
+    let width=m.cw*s.g.w.to_f64()
+    let height=m.ch*s.g.h.to_f64()
+    let shift=std.f64.round(s.g.fraction*m.ch*view.scale)/view.scale
+    if view.shift!=shift {
+        Mac.frame(view.content,Rect {x:0.0,y: -shift,w:width,h:height})
+        view.shift=shift
+    }
+    // Rotate the cached surfaces by the number of rows actually traversed.
+    // A frame that skips a full viewport can overwrite them in place.
+    if !force && s.g.scrolls>=view.scrolls {
+        let delta=(s.g.scrolls-view.scrolls).to_i64()+view.offset.to_i64()-s.g.offset.to_i64()
+        if delta!=0 && delta<count.to_i64() && delta> -count.to_i64() {
+            view.head=(view.head+(delta+count.to_i64()).to_u64())%count
+            for j in 0..count {
+                let slot=(view.head+j+count-1)%count
+                Mac.frame(view.rows[slot].surface.layer,Rect {x:0.0,y:height-j.to_f64()*m.ch,w:width,h:m.ch})
+            }
+        }
+    }
+    view.scrolls=s.g.scrolls; view.offset=s.g.offset
+    let first=if shift>0.0 && origin>0 { 0u64 } else { 1u64 }
+    for j in first..count {
+        let y=(view.head+j+count-1)%count
+        let i=index(s.g,origin+j-1)
         let rev=s.g.lines[i].rev
-        let pos=(origin+y)*s.g.w
+        let pos=(origin+j-1)*s.g.w
         let a=if pos<hi && pos+s.g.w>lo { sub(lo,pos) } else { 0u64 }
         let b=if pos<hi && pos+s.g.w>lo { std.num.min(hi-pos,s.g.w) } else { 0u64 }
-        let x=if s.cursor && focus && y==s.g.y+s.g.offset { s.g.x } else { s.g.w }
+        let x=if s.cursor && focus && j==s.g.y+s.g.offset+1 { s.g.x } else { s.g.w }
         let stamp=x*8+s.shape.to_u64()
         let old=view.rows[y]
         if !force && old.rev==rev && old.from==a && old.to==b && old.caret==stamp { continue }

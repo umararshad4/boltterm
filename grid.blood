@@ -16,7 +16,7 @@ priv struct Grid {
     w:u64,h:u64,lines:Vec<Row>,cap:u64,base:u64=0,offset:u64=0,
     x:u64=0,y:u64=0,sx:u64=0,sy:u64=0,top:u64=0,bottom:u64,
     wrap:bool=true,pending:bool=false,style:Cell=Cell {},serial:u64=1,
-    scrolls:u64=0
+    scrolls:u64=0, fraction:f64=0.0
 }
 priv fn empty_row(w:u64) -> Row { Row { cells:Vec.filled(w,Cell {}) } }
 priv fn grid(w:u64,h:u64,history:u64) -> Grid {
@@ -64,7 +64,10 @@ priv fn shift_rows(mut g:Grid,first:u64,last:u64,n:u64,up:bool,save:bool) {
             let slot=live(g,last)
             reset_line(mut g,slot)
             g.scrolls+=1
-            if g.offset>0 { g.offset=std.num.min(g.offset+1,g.lines.len()-g.h) }
+            if g.offset>0 || g.fraction>0.0 {
+                g.offset=std.num.min(g.offset+1,g.lines.len()-g.h)
+                if g.offset==g.lines.len()-g.h { g.fraction=0.0 }
+            }
         }
         return
     }
@@ -90,6 +93,14 @@ priv fn down(mut g:Grid) {
         let bottom=g.bottom
         shift_rows(mut g,top,bottom,1,true,true)
     } else if g.y+1<g.h { g.y+=1 }
+}
+// Whole rows address the ring. The fractional part moves the layer tree
+// by device pixels, leaving all cell geometry and the PTY dimensions intact.
+priv fn scroll_by(mut g:Grid,delta:f64) {
+    let last=(g.lines.len()-g.h).to_f64()
+    let position=std.num.clamp(g.offset.to_f64()+g.fraction+delta,0.0,last)
+    g.offset=std.f64.floor(position).to_u64()
+    g.fraction=position-g.offset.to_f64()
 }
 priv fn move_to(mut g:Grid,x:u64,y:u64) {
     g.x=std.num.min(x,g.w-1)

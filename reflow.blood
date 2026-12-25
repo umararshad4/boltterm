@@ -56,6 +56,7 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
     old.sx=std.num.min(w-1,old.sx)
     old.sy=std.num.min(h-1,old.sy)
     old.offset=std.num.min(old.offset,kept.len()-h)
+    old.fraction=0.0
     old.lines=move kept
     old.w=w; old.h=h; old.cap=h+history; old.base=0
     old.top=0; old.bottom=h-1

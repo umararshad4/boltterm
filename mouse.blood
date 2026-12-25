@@ -15,7 +15,18 @@ priv fn within(v:f64,cell:f64,n:u64) -> u64 {
     if v<0.0 { return 0 }
     std.num.min((v/cell).to_u64(),n-1)
 }
+priv fn hit_line(g:Grid,y:f64,ch:f64) -> u64 {
+    let first=g.lines.len()-g.h-g.offset
+    let local=y-g.fraction*ch
+    if local<0.0 && g.fraction>0.0 { return sub(first,1) }
+    first+within(local,ch,g.h)
+}
 priv fn scroll_input(mut p:Pane,delta:f64,precise:bool,m:Metrics,point:Point,override:bool) needs { Pty } {
+    if precise && (override || (!p.s.alt && p.s.mouse==0)) {
+        scroll_by(mut p.s.g,delta/m.ch)
+        p.dirty=true
+        return
+    }
     p.scrolled+=if precise { delta/m.ch } else { delta*3.0 }
     let n=std.num.clamp(p.scrolled,-120.0,120.0).to_i64()
     if n==0 { return }
@@ -76,8 +87,9 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     let w=d.tabs[t].panes[k].s.g.w; let h=d.tabs[t].panes[k].s.g.h
     let col=within(x-area.x,m.cw,w); let row=within(y-area.y,m.ch,h)
     if kind==22 {
+        let old=d.tabs[t].panes[k].s.g.offset
         scroll_input(mut d.tabs[t].panes[k],Mac.dy(ev),Mac.precise(ev)!=0,m,Point {x:col.to_f64(),y:row.to_f64()},flags&SHIFT!=0)
-        d.chrome=true
+        if old!=d.tabs[t].panes[k].s.g.offset { d.chrome=true }
         return true
     }
     let mouse=d.tabs[t].panes[k].s.mouse
@@ -88,8 +100,8 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         return true
     }
     if kind==1 || (kind==6 && d.dragging) {
-        let base=d.tabs[t].panes[k].s.g.lines.len()-h-d.tabs[t].panes[k].s.g.offset
-        let pos=(base+row)*w+col
+        let line=hit_line(d.tabs[t].panes[k].s.g,y-area.y,m.ch)
+        let pos=line*w+col
         if kind==1 {
             let clicks=Mac.clicks(ev)
             d.anchor=pos
@@ -113,4 +125,23 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
 test "pointer coordinates clamp outside of panes" {
     assert within(-20.0,9.0,10)==0 && within(90.0,9.0,10)==9
     assert within(18.0,9.0,10)==2
+}
+
+test "fractional scroll tracks history through output and clamps both edges" {
+    let g=grid(8,4,3)
+    scroll_by(mut g,0.5)
+    assert g.fraction==0.0 && g.offset==0
+    shift_rows(mut g,0,3,3,true,true)
+    scroll_by(mut g,0.5)
+    assert g.offset==0 && g.fraction==0.5
+    assert hit_line(g,1.0,20.0)==2 && hit_line(g,11.0,20.0)==3
+    let top=visible(g,0)
+    shift_rows(mut g,0,3,1,true,true)
+    assert g.offset==1 && g.fraction==0.5 && visible(g,0)==top
+    scroll_by(mut g,0.75)
+    assert g.offset==2 && g.fraction==0.25
+    scroll_by(mut g,10.0)
+    assert g.offset==3 && g.fraction==0.0
+    scroll_by(mut g,-11.0)
+    assert g.offset==0 && g.fraction==0.0
 }

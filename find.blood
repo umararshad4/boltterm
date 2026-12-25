@@ -49,6 +49,7 @@ priv fn find(mut d:Desk,back:bool,again:bool) {
     let cursor=if again && p.sel.anchor!=p.sel.end { if back { p.sel.anchor } else { p.sel.end } }
         else if back { n*w } else { 0u64 }
     let result=locate(p.s,d.query,cursor,back)
+    d.tabs[t].panes[k].s.g.fraction=0.0
     d.choice=0
     if result is .Some(sel) {
         d.tabs[t].panes[k].sel=sel
@@ -64,6 +65,7 @@ priv fn find(mut d:Desk,back:bool,again:bool) {
     d.chrome=true
 }
 priv fn prompt_jump(mut p:Pane,previous:bool) {
+    p.s.g.fraction=0.0
     let last=p.s.g.lines.len()-p.s.g.h
     let origin=last-p.s.g.offset
     if previous {

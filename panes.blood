@@ -138,11 +138,12 @@ priv fn absorb(mut p:Pane,data:[u8],now:u64) needs { Pty } {
 }
 priv fn send_input(mut p:Pane,data:[u8]) needs { Pty } {
     p.sel=Selection {}
-    p.s.g.offset=0
+    p.s.g.offset=0; p.s.g.fraction=0.0
     p.dirty=true
     send(mut p.shell,data)
 }
 priv fn scroll(mut p:Pane,amount:i64) {
+    p.s.g.fraction=0.0
     let g=p.s.g.offset.to_i64()+amount
     p.s.g.offset=if g<0 { 0 } else { std.num.min(g.to_u64(),p.s.g.lines.len()-p.s.g.h) }
     p.dirty=true

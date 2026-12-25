@@ -138,10 +138,10 @@ priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
 
 priv fn scroll_bar(bar:Canvas,p:Pane) needs { Mac,Draw } {
     let g=p.s.g
-    if g.offset==0 { Mac.hide(bar.layer,1); return }
+    if g.offset==0 && g.fraction==0.0 { Mac.hide(bar.layer,1); return }
     Mac.hide(bar.layer,0)
     let h=std.num.max(18.0,bar.height*g.h.to_f64()/g.lines.len().to_f64())
-    let y=(bar.height-h)*g.offset.to_f64()/(g.lines.len()-g.h).to_f64()
+    let y=(bar.height-h)*(g.offset.to_f64()+g.fraction)/(g.lines.len()-g.h).to_f64()
     box(bar,0.0,0.0,4.0,bar.height,PAPER)
     pill(bar,0.0,y,4.0,h,2.0,0x546071)
     show(bar)
