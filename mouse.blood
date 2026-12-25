@@ -68,8 +68,8 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         } else if hover== -2 || hover== -3 {
             let profile=d.profile.clone()
             add_shell(mut d,profile,hover== -3,flags&SHIFT!=0,m)
-        } else if hover== -4 { d.mode=2; d.query=""; d.selected=false; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
-        else if hover== -5 { d.mode=1; d.query=""; d.selected=false; d.choice=0; d.hover= -1; d.chrome=true }
+        } else if hover== -4 { d.mode=2; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
+        else if hover== -5 { d.mode=1; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.hover= -1; d.chrome=true }
         else { Mac.drag(ui.win,ev) }
         return true
     }

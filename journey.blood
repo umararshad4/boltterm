@@ -152,7 +152,11 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     if d.active!=0 { return 17 }
     press(w,mut d,m,33,CMD,"[")
     press(w,mut d,m,3,CMD,"f")
+    press(w,mut d,m,0,0,"miss")
+    press(w,mut d,m,0,CMD,"a")
     press(w,mut d,m,0,0,"history-suggestion")
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    if d.query!="history-suggestion" || d.selected { return 30 }
     let p=d.tabs[0].panes[0]
     if copy_range(p.s,p.sel)!="history-suggestion" { return 18 }
     press(w,mut d,m,53,0,"")

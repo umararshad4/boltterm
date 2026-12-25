@@ -83,22 +83,61 @@ priv fn prompt_jump(mut p:Pane,previous:bool) {
     p.dirty=true
 }
 priv fn edit_query(mut d:Desk,code:u16,flags:u64,text:str) needs { Mac } {
-    if code==0 && flags&CMD!=0 { d.selected=true; d.chrome=true; return }
-    let typing=flags&(CTRL|CMD)==0 && !text.is_empty() && text.byte(0)>=32 && text.byte(0)!=127
-    let pasting=code==9 && flags&CMD!=0
-    if code==32 && flags&CTRL!=0 || (d.selected && (typing || pasting || code==51 || code==117)) { d.query="" }
-    d.selected=false
-    if code==51 {
-        if !d.query.is_empty() { d.query=d.query[0..std.text.prev_grapheme(d.query,d.query.len())].clone() }
-    } else if pasting {
-        let query=clipboard_text()
-        d.query.push(query[0..query.floor_char_boundary(std.num.min(128,query.len()))])
-    } else if typing {
-        d.query.push(text)
+    let pasted=code==9 && flags&CMD!=0
+    if (code==8 || code==7) && flags&CMD!=0 && d.selected {
+        copy_to_board(d.query)
+        if code==8 { return }
     }
-    if d.query.len()>128 { d.query=d.query[0..d.query.floor_char_boundary(128)].clone() }
-    d.choice=0; d.page=0; d.wheel=0.0
+    if pasted {
+        let clip=clipboard_text()
+        let head=clip[0..clip.floor_char_boundary(std.num.min(clip.len(),128))].clone()
+        change_query(mut d,9,0,head.replace("\r"," ").replace("\n"," ").replace("\t"," "))
+    } else { change_query(mut d,code,flags,text) }
+}
+priv fn change_query(mut d:Desk,code:u16,flags:u64,text:str) {
     d.chrome=true
+    if code==0 && flags&CMD!=0 { d.selected=true; return }
+    let n=d.query.len()
+    let at=std.num.min(n,d.caret)
+    if code==123 || code==124 || code==115 || code==119 {
+        let back=code==123 || code==115
+        if d.selected || flags&CMD!=0 || code==115 || code==119 { d.caret=if back { 0u64 } else { n } }
+        else if back && at>0 { d.caret=std.text.prev_grapheme(d.query,at) }
+        else if !back && at<n { d.caret=std.text.next_grapheme(d.query,at) }
+        d.selected=false
+        return
+    }
+    let reset=code==32 && flags&CTRL!=0 || code==7 && flags&CMD!=0 && d.selected
+    let erase=code==51 || code==117
+    let typing=!erase && flags&(CTRL|CMD)==0 && !text.is_empty() && text.byte(0)>=32 && text.byte(0)!=127 && code<96
+    if !reset && !erase && !typing { return }
+    let all_text=reset || d.selected
+    let left=if all_text { 0u64 } else if code==51 && at>0 { std.text.prev_grapheme(d.query,at) } else { at }
+    let right=if all_text { n } else if code==117 && at<n { std.text.next_grapheme(d.query,at) } else { at }
+    let count=if typing { text.floor_char_boundary(std.num.min(128-(n-right+left),text.len())) } else { 0u64 }
+    let next=d.query[0..left].clone()
+    next.push(text[0..count])
+    d.caret=next.len()
+    next.push(d.query[right..n])
+    d.query=move next
+    d.selected=false; d.choice=0; d.page=0; d.wheel=0.0
+}
+test "query edits preserve Unicode clusters and never insert function-key codes" {
+    let d=workspace(Paths {home:"",root:"",original:""},"","fast")
+    change_query(mut d,0,0,"a👩‍💻c")
+    change_query(mut d,123,0,"")
+    change_query(mut d,51,0,"")
+    assert d.query=="ac" && d.caret==1
+    change_query(mut d,0,0,"b")
+    assert d.query=="abc" && d.caret==2
+    change_query(mut d,117,0,"")
+    change_query(mut d,122,0,"f1")
+    assert d.query=="ab"
+    change_query(mut d,0,CMD,"a")
+    change_query(mut d,0,0,"λ")
+    assert d.query=="λ" && d.caret==2
+    change_query(mut d,32,CTRL,"")
+    assert d.query.is_empty() && d.caret==0
 }
 test "find walks repeated matches, wraps, and accounts for wide glyphs" {
     let s=screen(16,3,5)

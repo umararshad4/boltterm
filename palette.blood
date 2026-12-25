@@ -143,7 +143,7 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
 }
 priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs } {
     let t=d.active; let k=d.tabs[t].focus
-    d.mode=0; d.query=""; d.selected=false; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
+    d.mode=0; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
     let profile=d.profile.clone()
     match n {
         0 | 1 | 2 => add_shell(mut d,profile,n!=0,n==2,m),
