@@ -38,3 +38,43 @@ if (( ! $+functions[compdef] )); then
     compinit -i -d "$BOLTTERM_STATE/completion-$ZSH_VERSION"
   fi
 fi
+if [[ $BOLTTERM_PROFILE != personal ]]; then
+  zstyle ':completion:*' menu select
+  zstyle ':completion:*' matcher-list '' 'm:{a-zA-Z}={A-Za-z}'
+  zmodload -i zsh/complist
+fi
+# Respect an existing zoxide --cmd cd setup, without a second chpwd hook.
+if (( ! $+functions[z] && ! $+aliases[z] && $+commands[zoxide] )); then
+  if (( $+functions[__zoxide_z] )); then
+    function z { __zoxide_z "$@" }
+    function zi { __zoxide_zi "$@" }
+    if (( $+functions[__zoxide_z_complete] )); then compdef __zoxide_z_complete z; fi
+  else
+    eval "$(command zoxide init zsh --cmd z)"
+  fi
+fi
+if (( ! $+functions[_zsh_autosuggest_start] )); then
+  ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+  ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+  for _bt_plugin in "$HOME/.config/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh" /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
+    if [[ -r $_bt_plugin ]]; then
+      source "$_bt_plugin"
+      bindkey '^[[C' forward-char
+      bindkey '^F' forward-char
+      break
+    fi
+  done
+fi
+if [[ $BOLTTERM_PROFILE != personal && -r "$HOME/.config/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
+  source "$HOME/.config/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+fi
+autoload -Uz add-zsh-hook
+function _boltterm_precmd {
+  local last_status=$?
+  if [[ -t 1 && $TERM_PROGRAM == BoltTerm ]]; then
+    printf '\033]133;D;%d\007\033]133;A\007' "$last_status"
+    if [[ $PWD != *[[:cntrl:]]* ]]; then printf '\033]7;file://localhost%s\007' "$PWD"; fi
+  fi
+}
+add-zsh-hook precmd _boltterm_precmd
+unset _bt_base _bt_dir _bt_plugin
