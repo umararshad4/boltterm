@@ -37,7 +37,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     let hover=hit_tab(d,x,y)
     if kind==5 {
         if hover!=d.hover { d.hover=hover; d.chrome=true }
-        if d.tabs[t].panes[d.tabs[t].focus].s.mouse!=1003 { return true }
+        let focus=d.tabs[t].focus; if d.tabs[t].panes[focus].s.mouse!=1003 { return true }
     }
     if kind==2 {
         d.dragging=false
