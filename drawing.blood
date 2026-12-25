@@ -1,0 +1,116 @@
+namespace boltterm
+
+priv extern service Draw {
+    fn space() -> u64 = "CGColorSpaceCreateDeviceRGB"
+    fn bitmap(memory:u64,w:u64,h:u64,bits:u64,stride:u64,space:u64,flags:u32) -> u64 = "CGBitmapContextCreate"
+    fn image(ctx:u64) -> u64 = "CGBitmapContextCreateImage"
+    fn free(v:u64) = "CFRelease"
+    fn scale(ctx:u64,x:f64,y:f64) = "CGContextScaleCTM"
+    fn smooth(ctx:u64,on:u8) = "CGContextSetShouldSmoothFonts"
+    fn fill(ctx:u64,r:f64,g:f64,b:f64,a:f64) = "CGContextSetRGBFillColor"
+    fn rect(ctx:u64,move box:Rect) = "CGContextFillRect"
+    fn round(move box:Rect,rx:f64,ry:f64,matrix:u64) -> u64 = "CGPathCreateWithRoundedRect"
+    fn add(ctx:u64,path:u64) = "CGContextAddPath"
+    fn paint(ctx:u64) = "CGContextFillPath"
+    fn position(ctx:u64,x:f64,y:f64) = "CGContextSetTextPosition"
+    fn line(s:Obj) -> u64 = "CTLineCreateWithAttributedString"
+    fn draw_line(line:u64,ctx:u64) = "CTLineDraw"
+    fn font(name:Obj,size:f64,matrix:u64) -> u64 = "CTFontCreateWithName"
+    fn advance(font:u64,direction:u32,@ptr glyphs:[u16],advances:u64,n:i64) -> f64 = "CTFontGetAdvancesForGlyphs"
+    fn ascent(font:u64) -> f64 = "CTFontGetAscent"
+    fn descent(font:u64) -> f64 = "CTFontGetDescent"
+    fn glyphs(font:u64,@ptr chars:[u16],@ptr mut result:[u16],count:i64) -> u8 = "CTFontGetGlyphsForCharacters"
+    fn draw(font:u64,@ptr glyphs:[u16],@ptr points:[Point],count:u64,ctx:u64) = "CTFontDrawGlyphs"
+    @objc_class("NSAttributedString") fn attr() -> Obj
+    @objc("initWithString:attributes:") fn styled(o:Obj,s:Obj,attrs:Obj) -> Obj
+    @objc_class("NSDictionary") fn dictionary() -> Obj
+    @objc("dictionaryWithObjects:forKeys:count:") fn dict(o:Obj,@ptr values:[u64],@ptr keys:[u64],count:u64) -> Obj
+    @objc_class("NSFont") fn fonts() -> Obj
+    @objc("systemFontOfSize:weight:") fn ui(o:Obj,size:f64,weight:f64) -> Obj
+    @objc("fontWithName:size:") fn lookup(o:Obj,name:Obj,size:f64) -> u64
+}
+
+@derive(Copy)
+priv struct Canvas { context:u64, width:f64, height:f64, scale:f64, layer:Obj }
+priv fn canvas(root:Obj,rect:Rect,scale:f64) -> Canvas needs { Draw,Mac } {
+    let w=std.f64.round(rect.w*scale).to_u64()
+    let h=std.f64.round(rect.h*scale).to_u64()
+    let space=Draw.space()
+    let ctx=Draw.bitmap(0,w,h,8,((w*4+63)/64)*64,space,0x2002)
+    Draw.free(space)
+    if ctx!=0 {
+        Draw.scale(ctx,scale,scale)
+        Draw.smooth(ctx,0)
+    }
+    let l=layer(root,scale)
+    Mac.frame(l,rect)
+    Canvas {context:ctx,width:rect.w,height:rect.h,scale:scale,layer:l}
+}
+priv fn dispose(c:Canvas) needs { Draw,Mac } {
+    if c.context!=0 { Draw.free(c.context) }
+    Mac.remove(c.layer)
+}
+priv fn show(c:Canvas) needs { Draw,Mac } {
+    let image=Draw.image(c.context)
+    if image==0 { return }
+    Mac.contents(c.layer,image)
+    Draw.free(image)
+}
+priv fn tint(c:Canvas,rgb:u32) needs { Draw } {
+    Draw.fill(c.context,((rgb>>16u32)&255).to_f64()/255.0,((rgb>>8u32)&255).to_f64()/255.0,(rgb&255).to_f64()/255.0,1.0)
+}
+priv fn box(c:Canvas,x:f64,y:f64,w:f64,h:f64,rgb:u32) needs { Draw } {
+    tint(c,rgb)
+    Draw.rect(c.context,Rect {x:x,y:y,w:w,h:h})
+}
+priv fn pill(c:Canvas,x:f64,y:f64,w:f64,h:f64,radius:f64,rgb:u32) needs { Draw } {
+    let path=Draw.round(Rect {x:x,y:y,w:w,h:h},radius,radius,0)
+    tint(c,rgb)
+    Draw.add(c.context,path)
+    Draw.paint(c.context)
+    Draw.free(path)
+}
+priv fn label(c:Canvas,font:Obj,text:str,x:f64,baseline:f64,rgb:u32) needs { Draw,Mac } {
+    if text.is_empty() { return }
+    let values:[u64;2]=[font.raw,color(rgb).raw]
+    let keys:[u64;2]=[ns("NSFont").raw,ns("NSColor").raw]
+    let attrs=Draw.dict(Draw.dictionary(),values,keys,2)
+    let string=Draw.styled(Mac.alloc(Draw.attr()),ns(text),attrs)
+    let glyphs=Draw.line(string)
+    Draw.position(c.context,x,baseline)
+    Draw.draw_line(glyphs,c.context)
+    Draw.free(glyphs)
+    Mac.release(string)
+}
+priv fn ui_label(c:Canvas,text:str,x:f64,y:f64,sz:f64,rgb:u32,bold:bool) needs { Draw,Mac } {
+    let font=Draw.ui(Draw.fonts(),sz,if bold { 0.3 } else { 0.0 })
+    label(c,font,text,x,y,rgb)
+}
+
+priv struct Face { raw:u64, glyph:[u16;128] }
+priv struct Metrics { faces:Vec<Face>,cw:f64,ch:f64,base:f64,size:f64 }
+priv fn face(name:str,sz:f64) -> Face needs { Mac,Draw } {
+    let font=Draw.font(ns(name),sz,0)
+    let chars:[u16;128]=[0;128]
+    let table:[u16;128]=[0;128]
+    for i in 0..128 { chars[i]=i.to_u16() }
+    let _=Draw.glyphs(font,chars,mut table,128)
+    Face {raw:font,glyph:table}
+}
+priv fn metrics(size:f64,scale:f64) -> Metrics needs { Draw,Mac } {
+    let custom=Draw.lookup(Draw.fonts(),ns("JetBrainsMonoNerdFont-Regular"),size)!=0
+    let faces:Vec<Face>=[]
+    for suffix in ["Regular","Bold","Italic","BoldItalic"] {
+        let name=if custom { "JetBrainsMonoNerdFont-$suffix" } else { "Menlo-$suffix" }
+        faces.push(face(name,size))
+    }
+    let f=faces[0].raw
+    let width=Draw.advance(f,0,[faces[0].glyph[77]],0,1)
+    let cw=std.f64.round(width*scale)/scale
+    let ch=std.f64.round(size*1.50)
+    let base=std.f64.round(((ch-Draw.ascent(f)-Draw.descent(f))/2.0+Draw.descent(f))*scale)/scale
+    Metrics {faces:move faces,cw:cw,ch:ch,base:base,size:size}
+}
+priv fn release_metrics(m:Metrics) needs { Draw } {
+    for f in m.faces { Draw.free(f.raw) }
+}
