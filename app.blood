@@ -92,9 +92,11 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
 
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    if (kind==10 || kind==1) && !d.notice.is_empty() { d.notice=""; d.chrome=true }
+    if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==43 { action(w,mut d,m,27); return false }
     if kind==15 && Menu.subtype(ev)==2138 {
         let n=Menu.value(ev)
-        if n>=0 && n<=21 { action(w,mut d,m,n.to_u64()) }
+        if n>=0 && n<=27 { action(w,mut d,m,n.to_u64()) }
         return false
     }
     if d.mode==2 {

@@ -1,0 +1,46 @@
+namespace boltterm
+
+// A small, non-executable settings file. Only an explicit menu action
+// updates the file. Command-line overrides remain local to the process.
+priv struct Prefs { profile:str="fast",size:u64=14,greeting:bool=true }
+priv fn settings_path(home:str) -> str { "$home/Library/Application Support/BoltTerm/preferences" }
+priv fn preferences(raw:str) -> Prefs {
+    let p=Prefs {}
+    for line in std.text.lines_views(raw) {
+        if line=="profile=fast" { p.profile="fast" }
+        else if line=="profile=omz" { p.profile="omz" }
+        else if line=="profile=personal" { p.profile="personal" }
+        else if line=="greeting=off" { p.greeting=false }
+        else if line.starts_with("size=") {
+            let n=std.num.parse_u64(line[5..line.len()]) ?? continue
+            if n>=9 && n<=30 { p.size=n }
+        }
+    }
+    p
+}
+priv fn load_prefs(home:str) -> Prefs needs { std.sys.Fs } {
+    let path=settings_path(home)
+    let st=std.sys.Fs.lstat(path) ?? return Prefs {}
+    if !(st.kind is .File) || st.len>1024 { return Prefs {} }
+    preferences(std.sys.Fs.read_text(path) ?? "")
+}
+priv fn remember(mut d:Desk,which:u64) needs { std.sys.Fs,Mac } {
+    let profile=match which { 22 => "fast",23 => "personal",24 => "omz",_ => d.profile.clone() }
+    let greet=if which==25 { !d.show_greeting } else { d.show_greeting }
+    let toggle=if greet { "on" } else { "off" }
+    let body="profile=$profile\nsize=${d.size.to_u64()}\ngreeting=$toggle\n"
+    if (try std.sys.Fs.write_atomic(settings_path(d.paths.home),body)).is_err() {
+        let _=confirm("Couldn’t save preferences","Check access to the BoltTerm application support folder.","OK")
+        return
+    }
+    d.profile=move profile
+    d.show_greeting=greet
+    d.notice="Saved · ${d.profile} · ${d.size.to_u64()} pt · greeting $toggle"
+    d.chrome=true
+}
+test "settings accept only supported profiles and sane sizes" {
+    let a=preferences("profile=personal\nsize=17\ngreeting=off")
+    assert a.profile=="personal" && a.size==17 && !a.greeting
+    let b=preferences("profile=weird\nsize=999")
+    assert b.profile=="fast" && b.size==14
+}

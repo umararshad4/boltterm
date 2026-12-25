@@ -126,7 +126,7 @@ priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
     let path=if pane.s.cwd==d.paths.home { "~" }
         else if pane.s.cwd.starts_with("${d.paths.home}/") { "~${pane.s.cwd[d.paths.home.len()..pane.s.cwd.len()]}" }
         else { pane.s.cwd.clone() }
-    let loc=if g.offset==0 { shorten(path,((d.w-330.0)/8.0).to_u64()) } else { "↑  ${g.offset} lines back" }
+    let loc=if !d.notice.is_empty() { d.notice.clone() } else if g.offset==0 { shorten(path,((d.w-330.0)/8.0).to_u64()) } else { "↑  ${g.offset} lines back" }
     ui_label(f,loc,prefix,10.0,11.5,MUTED,false)
     let flag=if active.panes.len()==2 { "Pane ${active.focus+1} / 2" } else if pane.s.alt { "Alternate" } else if pane.s.exit_code>0 { "Exit ${pane.s.exit_code}" } else { "UTF-8" }
     ui_label(f,flag,d.w-190.0,10.0,11.0,MUTED,false)

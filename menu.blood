@@ -58,6 +58,7 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     let first=submenu(main,"BoltTerm")
     let _=Menu.add(first,ns("About BoltTerm"),Menu.selector(c"orderFrontStandardAboutPanel:"),ns(""))
     Menu.insert(first,Menu.separator(Menu.items()))
+    menu_item(first,target,27,",",CMD)
     menu_item(first,target,20,"p",CMD)
     let _=Menu.add(first,ns("Hide BoltTerm"),Menu.selector(c"hide:"),ns("h"))
     menu_item(first,target,19,"q",CMD)

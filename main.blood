@@ -13,11 +13,13 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
             return render_test(a.contains("--show"))?
         }
     }
-    let profile="fast"
+    let home=std.sys.Env.var("HOME") ?? return 2
+    let pref=load_prefs(home)
+    let profile=pref.profile.clone()
     let command:Vec<str>=[]
     let demo=false; let verify=false
     let cols:u64=0; let rows:u64=0
-    let greet=true
+    let greet=pref.greeting
     let i:u64=0
     while i<a.len() {
         let arg=a[i]; i+=1
@@ -44,7 +46,6 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
     let exe=std.sys.Process.self_path()?
     let parent=std.path.parent(std.path.parent(exe) ?? return 2) ?? return 2
     let root=if parent.ends_with("/Contents") { "$parent/Resources/shell" } else { "$parent/shell" }
-    let home=std.sys.Env.var("HOME") ?? return 2
     let original=std.sys.Env.var("ZDOTDIR") ?? ""
     let paths=Paths {root:move root,home:home.clone(),original:move original}
     provide { Pty,Mac,Draw,Menu } {
@@ -56,6 +57,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
         if dir=="/" { dir=home.clone() }
         let d=workspace(paths,dir,profile)
         d.show_greeting=greet
+        d.size=pref.size.to_f64()
         d.cols=cols; d.rows=rows
         if verify { return journey(mut d,demo)? }
         return desktop(mut d,command,demo)?
