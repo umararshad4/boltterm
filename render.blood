@@ -92,7 +92,7 @@ priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,t
         } else if shape==3 || shape==4 { box(c,x,1.0,m.cw,2.0,ACCENT) }
         else { box(c,x,1.0,2.0,m.ch-2.0,ACCENT) }
     }
-    show(c)
+    publish_row(c)
 }
 
 @derive(Copy)

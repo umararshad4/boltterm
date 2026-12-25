@@ -1,6 +1,14 @@
 namespace boltterm
 
 priv extern service Draw {
+    fn pixels(ctx:u64) -> u64 = "CGBitmapContextGetData"
+    fn stride(ctx:u64) -> u64 = "CGBitmapContextGetBytesPerRow"
+    fn width(ctx:u64) -> u64 = "CGBitmapContextGetWidth"
+    fn height(ctx:u64) -> u64 = "CGBitmapContextGetHeight"
+    fn colorspace(ctx:u64) -> u64 = "CGBitmapContextGetColorSpace"
+    fn data(alloc:u64,source:u64,n:i64) -> u64 = "CFDataCreate"
+    fn provider(data:u64) -> u64 = "CGDataProviderCreateWithCFData"
+    fn snapshot(w:u64,h:u64,bpc:u64,bpp:u64,stride:u64,space:u64,mode:u32,provider:u64,decode:u64,interpolate:u8,intent:i32) -> u64 = "CGImageCreate"
     fn space() -> u64 = "CGColorSpaceCreateDeviceRGB"
     fn bitmap(memory:u64,w:u64,h:u64,bits:u64,stride:u64,space:u64,flags:u32) -> u64 = "CGBitmapContextCreate"
     fn image(ctx:u64) -> u64 = "CGBitmapContextCreateImage"
@@ -113,4 +121,20 @@ priv fn metrics(size:f64,scale:f64) -> Metrics needs { Draw,Mac } {
 }
 priv fn release_metrics(m:Metrics) needs { Draw } {
     for f in m.faces { Draw.free(f.raw) }
+}
+
+priv fn publish_row(c:Canvas) needs { Draw,Mac } {
+    let ctx=c.context
+    let stride=Draw.stride(ctx)
+    let h=Draw.height(ctx)
+    let data=Draw.data(0,Draw.pixels(ctx),(stride*h).to_i64())
+    if data==0 { return }
+    defer Draw.free(data)
+    let src=Draw.provider(data)
+    if src==0 { return }
+    defer Draw.free(src)
+    let image=Draw.snapshot(Draw.width(ctx),h,8,32,stride,Draw.colorspace(ctx),0x2002,src,0,0,0)
+    if image==0 { return }
+    Mac.contents(c.layer,image)
+    Draw.free(image)
 }
