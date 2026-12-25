@@ -188,7 +188,7 @@ priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Cloc
         while k>0 {
             k-=1
             let prompts=d.tabs[t].panes[k].s.prompt_count
-            let n=drain_pane(mut d.tabs[t].panes[k],mut buf,if t==d.active && k==d.tabs[t].focus { 49152 } else { 65536 })
+            let n=drain_pane(mut d.tabs[t].panes[k],mut buf,t==d.active && k==d.tabs[t].focus)
             if n>0 {
                 any=true
                 if d.tabs[t].panes[k].s.prompt_count!=prompts { d.chrome=true }
