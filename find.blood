@@ -92,7 +92,7 @@ priv fn edit_query(mut d:Desk,code:u16,flags:u64,text:str) needs { Mac } {
         d.query.push(text)
     }
     if d.query.len()>128 { d.query=d.query[0..d.query.floor_char_boundary(128)].clone() }
-    d.choice=0
+    d.choice=0; d.page=0; d.wheel=0.0
     d.chrome=true
 }
 test "find walks repeated matches, wraps, and accounts for wide glyphs" {

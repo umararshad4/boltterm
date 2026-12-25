@@ -42,7 +42,7 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
         }
     }
     if flags&CMD!=0 {
-        if code==3 { d.mode=1; d.query=""; d.choice=0; d.chrome=true }
+        if code==3 { d.mode=1; d.query=""; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
         else if code==126 || code==125 { prompt_jump(mut d.tabs[t].panes[k],code==126); d.chrome=true }
         else if code==12 { request_quit(mut d) }
         else if code==8 {
@@ -112,7 +112,13 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
             palette_click(w,mut d,m,p.x,y)
             return false
         }
-        if kind==6 || kind==22 { return false }
+        if kind==5 || kind==22 {
+            let p=Mac.location(ev)
+            if kind==5 { palette_point(mut d,p.x,d.h-p.y) }
+            else { palette_scroll(mut d,Mac.dy(ev),Mac.precise(ev)!=0) }
+            return false
+        }
+        if kind==6 { return false }
     }
     if d.mode==1 && kind==1 {
         let at=Mac.location(ev)
@@ -121,7 +127,7 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
         if at.x>=d.w-280.0 && d.h-at.y<TOP { return false }
     }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==35 {
-        d.mode=2; d.query=""; d.choice=0; d.chrome=true
+        d.mode=2; d.query=""; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
         return false
     }
     if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }

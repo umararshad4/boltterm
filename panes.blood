@@ -10,7 +10,7 @@ priv struct Desk {
     tabs:Vec<Tab>,active:u64=0,next_id:u64=1,paths:Paths,dir:str,profile:str,
     w:f64=1090.0,h:f64=710.0,size:f64=14.0,scale:f64=2.0,focused:bool=true,
     layout:bool=true,chrome:bool=true,quit:bool=false,retired:Vec<i32>,
-    notice:str="",mode:u8=0,query:str="",choice:u64=0,anchor:u64=0,dragging:bool=false,
+    notice:str="",mode:u8=0,query:str="",choice:u64=0,page:u64=0,wheel:f64=0.0,anchor:u64=0,dragging:bool=false,
     dividing:bool=false,hover:i64= -1,flash:u64=0,show_greeting:bool=true,
     cols:u64=0,rows:u64=0
 }
