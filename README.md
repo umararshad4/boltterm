@@ -48,6 +48,8 @@ Fast and Oh My Zsh share up to 40,000 saved entries in `~/Library/Application Su
 | Close current pane or tab | ⌘W |
 | Quit all sessions | ⌘Q |
 
+The trackpad scrolls in device pixels. BoltTerm keeps already-drawn rows and paints text as it enters the viewport. A mouse wheel scrolls by line. Full-screen programs can take over scrolling. In the palette, scroll or use the arrow keys, Page Up and Page Down. In Find, use ↑ and ↓ or click the arrow controls. Both input fields support ⌘A, paste and Unicode-aware cursor movement.
+
 Double-click a word or triple-click a row. Drag to select. Hold Shift to select while a full-screen program owns the mouse. Multiline paste asks first. The app ignores OSC clipboard operations and uses the local shell process to infer the working directory for new sessions. Incoming terminal titles cannot set that directory.
 
 ## Setup and development
@@ -57,9 +59,12 @@ Use macOS 15 or later, Xcode Command Line Tools, the macOS SDK and the pinned Bl
 ```sh
 make check test
 make desktop
+make report
 make package
 make install
 ```
+
+The terminal reads the focused PTY on an interruptible Blood task while AppKit waits for input. During bursts, a bounded queue lets reading overlap with parsing and drawing. Background panes have shorter read budgets. The render diagnostic checks row reuse and the desktop test checks cancellation while switching split panes.
 
 The desktop test requires zoxide and zsh-autosuggestions. It opens real PTYs with a temporary home, tests completion, suggestion acceptance, navigation and history, creates splits and tabs, searches the screen and edits a fixture in Vim. Packaging runs this again on the extracted ZIP. Installation is scoped to ~/Applications and ~/.local/bin. It does not change the system default terminal.
 

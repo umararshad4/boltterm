@@ -1,11 +1,15 @@
 # Measuring BoltTerm
 
+[View the measured results](results.md) or inspect the [raw trials](trials.csv).
+
 The [workload](main.blood) and [launcher](driver.blood) are Blood programs. Use the comparison script on macOS from the repo root. Close unrelated terminal windows first and avoid typing during the run. It launches a separate window per trial. No component changes competitor preferences.
 
 ```sh
 make
 /bin/zsh -f bench/compare.zsh 8 > trials.csv
 ```
+
+Run `make report` to verify the recorded CSV and print the comparison table. To check a new run, use `build/report trials.csv` after building the report. The [Blood report tool](report/main.blood) validates the header, positive sample values, complete rounds and unique trial numbers. A set with a missing or duplicated entry fails the check.
 
 The runner accepts absolute paths in BOLTTERM_BIN, GHOSTTY_BIN, ALACRITTY_BIN and KITTY_BIN. Default paths are build/boltterm plus the three standard application paths under /Applications. Supply trusted local binaries. The script does not download or install anything.
 
