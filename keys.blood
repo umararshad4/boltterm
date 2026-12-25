@@ -1,0 +1,91 @@
+namespace boltterm
+
+priv const SHIFT:u64=131072
+priv const CTRL:u64=262144
+priv const ALT:u64=524288
+priv const CMD:u64=1048576
+
+priv fn key_bytes(code:u16,flags:u64,text:str,plain:str,application:bool) -> str {
+    let shift=flags&SHIFT!=0
+    let control=flags&CTRL!=0
+    let option=flags&ALT!=0
+    if flags&CMD!=0 { return "" }
+    let modno=1u64+(if shift { 1u64 } else { 0u64 })+(if option { 2u64 } else { 0u64 })+(if control { 4u64 } else { 0u64 })
+    if option && !control {
+        if code==123 { return "\x1bb" }
+        if code==124 { return "\x1bf" }
+        if code==51 { return "\x1b\x7f" }
+        if code==36 { return "\x1b\r" }
+    }
+    let key=match code {
+        123 => "D",124 => "C",125 => "B",126 => "A",115 => "H",119 => "F",
+        122 => "P",120 => "Q",99 => "R",118 => "S",_ => "",
+    }
+    if !key.is_empty() {
+        if modno>1 { return "\x1b[1;$modno$key" }
+        if application || key=="P" || key=="Q" || key=="R" || key=="S" { return "\x1bO$key" }
+        return "\x1b[$key"
+    }
+    let special=match code {
+        114 => "2",117 => "3",116 => "5",121 => "6",96 => "15",97 => "17",
+        98 => "18",100 => "19",101 => "20",109 => "21",103 => "23",111 => "24",_ => "",
+    }
+    if !special.is_empty() {
+        if modno>1 { return "\x1b[$special;$modno~" }
+        return "\x1b[$special~"
+    }
+    if code==36 || code==76 { return "\r" }
+    if code==48 { return if shift { "\x1b[Z" } else { "\t" } }
+    if code==53 { return "\x1b" }
+    if code==51 { return "\x7f" }
+    if control && plain.len()==1 {
+        let b=plain.byte(0)
+        if b==32 || b==64 || b==50 { return "\0" }
+        if b==63 || b==56 { return "\x7f" }
+        if (b>=65 && b<=95) || (b>=97 && b<=122) {
+            let out=if option { "\x1b" } else { "" }
+            out.push_byte(b&31)
+            return out
+        }
+    }
+    if text.is_empty() { return "" }
+    text.clone()
+}
+priv fn sanitize_paste(raw:str,bracketed:bool) -> str {
+    // Do not let an embedded escape sequence terminate bracketed paste or
+    // drive ZLE widgets. Multiline input also needs confirmation in the UI.
+    let text=raw.replace("\r\n","\n").replace("\r","\n")
+    let out=std.text.with_capacity(text.len()+16)
+    if bracketed { out.push("\x1b[200~") }
+    let start:u64=0
+    for i in 0..text.len() {
+        let b=text.byte(i)
+        if b<32 || b==127 {
+            out.push(text[start..i])
+            if b==10 { out.push(if bracketed { "\n" } else { "\r" }) }
+            if b==9 { out.push(if bracketed { "\t" } else { " " }) }
+            start=i+1
+        }
+    }
+    out.push(text[start..text.len()])
+    if bracketed { out.push("\x1b[201~") }
+    out
+}
+priv fn mouse_packet(button:u64,x:u64,y:u64,release:bool) -> str {
+    let kind=if release { "m" } else { "M" }
+    "\x1b[<$button;${x+1};${y+1}$kind"
+}
+
+test "keyboard covers modifiers, raw control bytes and application arrows" {
+    assert key_bytes(124,0,"","",true)=="\x1bOC"
+    assert key_bytes(123,CTRL,"","",false)=="\x1b[1;5D"
+    assert key_bytes(48,SHIFT,"","",false)=="\x1b[Z"
+    assert key_bytes(8,CTRL,"","c",false)=="\x03"
+    assert key_bytes(8,CMD,"c","c",false)==""
+    assert key_bytes(49,CTRL,""," ",false)=="\0"
+    assert mouse_packet(0,3,6,false)=="\x1b[<0;4;7M"
+}
+test "paste blocks embedded controls and preserves Unicode lines" {
+    assert sanitize_paste("λ\r\nb\x1b[201~",true)=="\x1b[200~λ\nb[201~\x1b[201~"
+    assert sanitize_paste("a\tb\0",false)=="a b"
+}
