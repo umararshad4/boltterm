@@ -1,0 +1,147 @@
+namespace boltterm
+
+@repr(transparent)
+@derive(Copy)
+priv struct Obj { priv raw:u64 }
+@repr(C)
+@derive(Copy)
+priv struct Rect { x:f64,y:f64,w:f64,h:f64 }
+@repr(C)
+@derive(Copy)
+priv struct Size { w:f64,h:f64 }
+@repr(C)
+@derive(Copy)
+priv struct Point { x:f64,y:f64 }
+
+priv extern service Mac {
+    @objc_class("NSApplication") fn application() -> Obj
+    @objc("sharedApplication") fn shared(c:Obj) -> Obj
+    @objc("setActivationPolicy:") fn policy(app:Obj,mode:i64) -> i8
+    @objc("activateIgnoringOtherApps:") fn activate(app:Obj,active:i8)
+    @objc("finishLaunching") fn finish(o:Obj)
+    @objc_class("NSString") fn string() -> Obj
+    @objc("stringWithUTF8String:") fn text(c:Obj,value:std.ffi.CStr) -> Obj
+    @objc("UTF8String") fn utf(s:Obj) -> std.ffi.CStr
+    @objc_class("NSAutoreleasePool") fn pool() -> Obj
+    @objc("new") fn make(c:Obj) -> Obj
+    @objc("alloc") fn alloc(c:Obj) -> Obj
+    @objc("drain") fn drain(c:Obj)
+    @objc("retain") fn keep(o:Obj) -> Obj
+    @objc("release") fn release(o:Obj)
+    @objc_class("NSDate") fn date() -> Obj
+    @objc("dateWithTimeIntervalSinceNow:") fn until(c:Obj,dt:f64) -> Obj
+    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:") fn event(o:Obj,mask:u64,dt:Obj,mode:Obj,pop:i8) -> u64
+    @objc("sendEvent:") fn send(o:Obj,e:Obj)
+    @objc("updateWindows") fn update(o:Obj)
+    @objc("type") fn kind(o:Obj) -> u64
+    @objc("modifierFlags") fn mods(o:Obj) -> u64
+    @objc("keyCode") fn key(o:Obj) -> u16
+    @objc("characters") fn chars(o:Obj) -> u64
+    @objc("charactersIgnoringModifiers") fn plain(o:Obj) -> u64
+    @objc("locationInWindow") fn location(o:Obj) -> Point
+    @objc("clickCount") fn clicks(o:Obj) -> i64
+    @objc("scrollingDeltaY") fn dy(o:Obj) -> f64
+    @objc("hasPreciseScrollingDeltas") fn precise(o:Obj) -> i8
+    @objc_class("NSWindow") fn windows() -> Obj
+    @objc("initWithContentRect:styleMask:backing:defer:") fn window(o:Obj,move rect:Rect,mask:u64,backing:u64,later:i8) -> Obj
+    @objc("center") fn center(o:Obj)
+    @objc("setContentMinSize:") fn minsize(o:Obj,move sz:Size)
+    @objc("setReleasedWhenClosed:") fn close_mode(o:Obj,enabled:i8)
+    @objc("setTitle:") fn title(o:Obj,s:Obj)
+    @objc("setTitleVisibility:") fn title_mode(o:Obj,n:i64)
+    @objc("setTitlebarAppearsTransparent:") fn transparent(o:Obj,n:i8)
+    @objc("setBackgroundColor:") fn background(o:Obj,c:Obj)
+    @objc("setAppearance:") fn appearance(o:Obj,c:Obj)
+    @objc_class("NSAppearance") fn appearances() -> Obj
+    @objc("appearanceNamed:") fn named(o:Obj,s:Obj) -> Obj
+    @objc("setAcceptsMouseMovedEvents:") fn mouse_move(o:Obj,n:i8)
+    @objc("isKeyWindow") fn is_key(o:Obj) -> i8
+    @objc("isVisible") fn visible(o:Obj) -> i8
+    @objc("isMiniaturized") fn mini(o:Obj) -> i8
+    @objc("windowNumber") fn number(o:Obj) -> i64
+    @objc("contentView") fn view(o:Obj) -> Obj
+    @objc("bounds") fn bounds(o:Obj) -> Rect
+    @objc("setWantsLayer:") fn use_layer(o:Obj,n:i8)
+    @objc("layer") fn layer(o:Obj) -> Obj
+    @objc("backingScaleFactor") fn scale(o:Obj) -> f64
+    @objc("makeKeyAndOrderFront:") fn front(o:Obj,sender:Obj)
+    @objc("toggleFullScreen:") fn full(o:Obj,sender:Obj)
+    @objc("miniaturize:") fn minimise(o:Obj,sender:Obj)
+    @objc("performWindowDragWithEvent:") fn drag(o:Obj,event:Obj)
+    @objc_class("NSColor") fn colors() -> Obj
+    @objc("colorWithSRGBRed:green:blue:alpha:") fn color(c:Obj,r:f64,g:f64,b:f64,a:f64) -> Obj
+    @objc_class("CALayer") fn layers() -> Obj
+    @objc("addSublayer:") fn add(o:Obj,v:Obj)
+    @objc("removeFromSuperlayer") fn remove(o:Obj)
+    @objc("setFrame:") fn frame(o:Obj,move rect:Rect)
+    @objc("setContents:") fn contents(o:Obj,image:u64)
+    @objc("setContentsScale:") fn resolution(o:Obj,n:f64)
+    @objc("setHidden:") fn hide(o:Obj,n:i8)
+    @objc("setOpaque:") fn opaque(o:Obj,n:i8)
+    @objc_class("CATransaction") fn transaction() -> Obj
+    @objc("begin") fn begin(o:Obj)
+    @objc("setDisableActions:") fn disable(o:Obj,n:i8)
+    @objc("commit") fn commit(o:Obj)
+    @objc("flush") fn flush(o:Obj)
+    @objc_class("NSPasteboard") fn pasteboard() -> Obj
+    @objc("generalPasteboard") fn board(o:Obj) -> Obj
+    @objc("stringForType:") fn read(o:Obj,mime:Obj) -> u64
+    @objc("clearContents") fn clear(o:Obj) -> i64
+    @objc("setString:forType:") fn write(o:Obj,s:Obj,mime:Obj) -> i8
+}
+
+priv fn ns(s:str) -> Obj needs { Mac } {
+    provide { std.mem.Arena } {
+        Mac.text(Mac.string(),std.ffi.CStr.from_str(s) ?? c"")
+    }
+}
+priv fn to_text(raw:u64) -> str needs { Mac } {
+    if raw==0 { return "" }
+    Mac.utf(Obj {raw:raw}).to_str() ?? ""
+}
+priv fn color(rgb:u32) -> Obj needs { Mac } {
+    Mac.color(Mac.colors(),(rgb>>16u32).to_f64()/255.0,((rgb>>8u32)&255).to_f64()/255.0,(rgb&255).to_f64()/255.0,1.0)
+}
+priv fn layer(view:Obj,scale:f64) -> Obj needs { Mac } {
+    let l=Mac.make(Mac.layers())
+    Mac.resolution(l,scale)
+    Mac.opaque(l,1)
+    Mac.add(view,l)
+    Mac.release(l)
+    l
+}
+@derive(Copy)
+priv struct Window { app:Obj,win:Obj,view:Obj,root:Obj }
+priv fn window() -> Window needs { Mac } {
+    let app=Mac.shared(Mac.application())
+    let _=Mac.policy(app,0)
+    Mac.finish(app)
+    let win=Mac.window(Mac.alloc(Mac.windows()),Rect {x:0.0,y:0.0,w:1090.0,h:710.0},32783,2,0)
+    Mac.close_mode(win,0)
+    Mac.minsize(win,Size {w:450.0,h:255.0})
+    Mac.title_mode(win,1)
+    Mac.transparent(win,1)
+    Mac.background(win,color(PAPER))
+    Mac.appearance(win,Mac.named(Mac.appearances(),ns("NSAppearanceNameDarkAqua")))
+    Mac.mouse_move(win,1)
+    Mac.title(win,ns("BoltTerm"))
+    Mac.center(win)
+    let view=Mac.view(win)
+    Mac.use_layer(view,1)
+    Window { app:app,win:win,view:view,root:Mac.layer(view) }
+}
+priv fn present(w:Window) needs { Mac } {
+    Mac.activate(w.app,1)
+    Mac.front(w.win,w.app)
+}
+priv fn next_event(w:Window,mode:Obj,timeout:f64) -> u64 needs { Mac } {
+    Mac.event(w.app,std.u64.MAX,Mac.until(Mac.date(),timeout),mode,1)
+}
+priv fn transaction() needs { Mac } {
+    Mac.begin(Mac.transaction())
+    Mac.disable(Mac.transaction(),1)
+}
+priv fn finish_frame() needs { Mac } {
+    Mac.commit(Mac.transaction())
+    Mac.flush(Mac.transaction())
+}
