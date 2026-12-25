@@ -1,0 +1,197 @@
+namespace boltterm
+
+priv const INK:u32=0xdbe2ed
+priv const PAPER:u32=0x101319
+priv const ACCENT:u32=0x77e4b1
+priv const WIDE:u16=128
+
+// A cell is 16 bytes. A zero scalar marks the trailing half of a wide glyph.
+@derive(Copy)
+priv struct Cell { cp:u32=32, fg:u32=INK, bg:u32=PAPER, flags:u16=0, suffix:u16=0 }
+
+priv struct Row {
+    cells:Vec<Cell>, used:u64=0, wrapped:bool=false, rev:u64=0, prompt:bool=false
+}
+priv struct Grid {
+    w:u64,h:u64,lines:Vec<Row>,cap:u64,base:u64=0,offset:u64=0,
+    x:u64=0,y:u64=0,sx:u64=0,sy:u64=0,top:u64=0,bottom:u64,
+    wrap:bool=true,pending:bool=false,style:Cell=Cell {},serial:u64=1,
+    scrolls:u64=0
+}
+priv fn empty_row(w:u64) -> Row { Row { cells:Vec.filled(w,Cell {}) } }
+priv fn grid(w:u64,h:u64,history:u64) -> Grid {
+    let rows:Vec<Row>=Vec.with_capacity(h)
+    for _ in 0..h { rows.push(empty_row(w)) }
+    Grid { w:w,h:h,lines:move rows,cap:h+history,bottom:h-1 }
+}
+@inline(always)
+priv fn index(g:Grid,n:u64) -> u64 {
+    let slot=g.base+n
+    if slot>=g.lines.len() { slot-g.lines.len() } else { slot }
+}
+@inline(always)
+priv fn live(g:Grid,y:u64) -> u64 { index(g,g.lines.len()-g.h+y) }
+@inline(always)
+priv fn visible(g:Grid,y:u64) -> u64 { index(g,g.lines.len()-g.h-g.offset+y) }
+priv fn blank(g:Grid) -> Cell { Cell {bg:g.style.bg} }
+priv fn touch(mut g:Grid,i:u64) {
+    g.serial+=1
+    g.lines[i].rev=g.serial
+}
+priv fn reset_line(mut g:Grid,i:u64) {
+    g.lines[i].wrapped=false
+    g.lines[i].prompt=false
+    g.lines[i].used=0
+    if g.style.bg!=PAPER {
+        let b=blank(g)
+        for j in 0..g.w { g.lines[i].cells[j]=b }
+        g.lines[i].used=g.w
+    }
+    touch(mut g,i)
+}
+
+priv fn shift_rows(mut g:Grid,first:u64,last:u64,n:u64,up:bool,save:bool) {
+    if first>last || last>=g.h { return }
+    let amount=std.num.min(n,last-first+1)
+    if amount==0 { return }
+    if up && save && first==0 && last==g.h-1 {
+        for _ in 0..amount {
+            if g.lines.len()<g.cap { g.lines.push(empty_row(g.w)) }
+            else {
+                g.base+=1
+                if g.base==g.cap { g.base=0 }
+            }
+            let slot=live(g,last)
+            reset_line(mut g,slot)
+            g.scrolls+=1
+            if g.offset>0 { g.offset=std.num.min(g.offset+1,g.lines.len()-g.h) }
+        }
+        return
+    }
+    for j in 0..last-first+1-amount {
+        let src=if up { first+j+amount } else { last-j-amount }
+        let dst=if up { src-amount } else { src+amount }
+        let a=live(g,src)
+        let b=live(g,dst)
+        g.lines.swap(a,b)
+    }
+    for j in 0..amount {
+        let y=if up { last-j } else { first+j }
+        let i=live(g,y)
+        reset_line(mut g,i)
+    }
+    g.serial+=1
+}
+
+priv fn down(mut g:Grid) {
+    g.pending=false
+    if g.y==g.bottom {
+        let top=g.top
+        let bottom=g.bottom
+        shift_rows(mut g,top,bottom,1,true,true)
+    } else if g.y+1<g.h { g.y+=1 }
+}
+priv fn move_to(mut g:Grid,x:u64,y:u64) {
+    g.x=std.num.min(x,g.w-1)
+    g.y=std.num.min(y,g.h-1)
+    g.pending=false
+    g.serial+=1
+}
+priv fn sub(n:u64,by:u64) -> u64 { if by>=n { 0 } else { n-by } }
+priv fn fill_to(mut row:Row,n:u64) {
+    while row.used<n { row.cells[row.used]=Cell {}; row.used+=1 }
+}
+priv fn cut_wide(mut row:Row,at:u64) {
+    if at>=row.used || at==0 { return }
+    if row.cells[at].cp==0 {
+        row.cells[at-1]=Cell {}
+        row.cells[at]=Cell {}
+    }
+}
+priv fn erase(mut g:Grid,y:u64,left:u64,right:u64) {
+    let i=live(g,y)
+    if left==0 && right>=g.w { reset_line(mut g,i); return }
+    let end=std.num.min(g.w,right)
+    if left>=end { return }
+    cut_wide(mut g.lines[i],left)
+    cut_wide(mut g.lines[i],end)
+    if end==g.w && g.style.bg==PAPER {
+        g.lines[i].used=std.num.min(g.lines[i].used,left)
+        g.lines[i].wrapped=false
+    } else {
+        let cell=blank(g)
+        fill_to(mut g.lines[i],end)
+        for k in left..end { g.lines[i].cells[k]=cell }
+    }
+    touch(mut g,i)
+}
+priv fn shift_chars(mut g:Grid,count:u64,insert:bool) {
+    let i=live(g,g.y)
+    let n=std.num.min(g.w-g.x,count)
+    if n==0 { return }
+    let b=blank(g)
+    fill_to(mut g.lines[i],g.w)
+    cut_wide(mut g.lines[i],g.x)
+    cut_wide(mut g.lines[i],if insert { g.w-n } else { g.x+n })
+    for k in 0..g.w-g.x-n {
+        let j=if insert { g.w-k-1 } else { g.x+k }
+        g.lines[i].cells[j]=g.lines[i].cells[if insert { j-n } else { j+n }]
+    }
+    for k in 0..n { g.lines[i].cells[if insert { g.x+k } else { g.w-k-1 }]=b }
+    touch(mut g,i)
+}
+priv fn newline(mut g:Grid) {
+    let i=live(g,g.y)
+    g.lines[i].wrapped=true
+    g.x=0
+    down(mut g)
+}
+priv fn put(mut g:Grid,cp:u32,width:u64) {
+    if g.pending || (width==2 && g.x+1>=g.w) {
+        if g.wrap { newline(mut g) }
+        else if width==2 { return }
+    }
+    let i=live(g,g.y)
+    let x=g.x
+    let c=g.style
+    c.cp=cp
+    fill_to(mut g.lines[i],x)
+    cut_wide(mut g.lines[i],x)
+    cut_wide(mut g.lines[i],x+width)
+    if width==2 { c.flags|=WIDE }
+    g.lines[i].cells[x]=c
+    if width==2 { c.cp=0; c.flags&=0xff7f; g.lines[i].cells[x+1]=c }
+    g.lines[i].used=std.num.max(g.lines[i].used,x+width)
+    touch(mut g,i)
+    g.pending=x+width>=g.w && g.wrap
+    g.x=std.num.min(x+width,g.w-1)
+}
+
+test "scrollback keeps its newest rows and freezes the viewport" {
+    let g=grid(12,3,2)
+    for i in 0..6u64 { put(mut g,65+i.to_u32(),1); g.x=0; down(mut g) }
+    assert g.lines.len()==5 && g.lines[index(g,0)].cells[0].cp==67
+    g.offset=1
+    let before=visible(g,0)
+    down(mut g)
+    assert g.offset==2 && before==visible(g,0)
+}
+test "no wrap until next glyph and partial erase splits wide glyphs safely" {
+    let g=grid(4,3,2)
+    put(mut g,65,1); put(mut g,66,1); put(mut g,30028,2)
+    assert g.pending && g.y==0
+    put(mut g,67,1)
+    assert g.y==1 && g.x==1 && g.lines[0].wrapped
+    erase(mut g,0,3,4)
+    assert g.lines[0].cells[2].cp==32
+}
+test "protected regions and insert/delete preserve order" {
+    let g=grid(6,4,2)
+    for y in 0..4u64 { move_to(mut g,0,y); put(mut g,65+y.to_u32(),1) }
+    shift_rows(mut g,1,2,1,true,true)
+    assert g.lines[0].cells[0].cp==65 && g.lines[1].cells[0].cp==67 && g.lines[3].cells[0].cp==68
+    move_to(mut g,0,1); shift_chars(mut g,2,true)
+    assert g.lines[1].cells[2].cp==67
+    shift_chars(mut g,2,false)
+    assert g.lines[1].cells[0].cp==67
+}
