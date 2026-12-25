@@ -2,6 +2,7 @@ namespace timings
 
 priv struct Trials {
     name:str, rounds:[bool;101]=[false;101],
+    plain_by_round:[u64;101]=[0;101],styled_by_round:[u64;101]=[0;101],
     launch:Vec<u64>,grid:Vec<u64>,plain:Vec<u64>,styled:Vec<u64>,idle:Vec<u64>,rapid:Vec<u64>
 }
 priv fn trials(name:str) -> Trials {
@@ -35,8 +36,8 @@ priv fn collect(mut series:Trials,row:Vec<str>) -> bool {
         match i {
             2 => series.launch.push(value),
             3 => series.grid.push(value),
-            4 => series.plain.push(value),
-            5 => series.styled.push(value),
+            4 => { series.plain.push(value); series.plain_by_round[round]=value },
+            5 => { series.styled.push(value); series.styled_by_round[round]=value },
             _ => if i<14 { series.idle.push(value) } else { series.rapid.push(value) },
         }
     }
@@ -45,6 +46,7 @@ priv fn collect(mut series:Trials,row:Vec<str>) -> bool {
 priv fn analyze(inputs:Vec<str>) -> Option<str> {
     let all=[trials("BoltTerm"),trials("Ghostty"),trials("Alacritty"),trials("kitty")]
     let header=header_line()
+    let plain_wins:u64=0; let styled_wins:u64=0
     for input in inputs {
         let previous=all[0].grid.len()
         for t in mut all { t.rounds=[false;101] }
@@ -63,6 +65,10 @@ priv fn analyze(inputs:Vec<str>) -> Option<str> {
         }
         let n=all[0].grid.len()-previous
         if n==0 { return .None }
+        for j in 1..n+1 {
+            if all[0].plain_by_round[j]<all[1].plain_by_round[j] { plain_wins+=1 }
+            if all[0].styled_by_round[j]<all[1].styled_by_round[j] { styled_wins+=1 }
+        }
         for t in all {
             if t.grid.len()!=previous+n { return .None }
             for i in 1..n+1 { if !t.rounds[i] { return .None } }
@@ -74,6 +80,8 @@ priv fn analyze(inputs:Vec<str>) -> Option<str> {
         t.launch.sort(); t.grid.sort(); t.rapid.sort(); t.idle.sort(); t.plain.sort(); t.styled.sort()
         output.push("| ${t.name} | ${median(t.launch,1000000)} | ${median(t.grid,1000000)} | ${median(t.rapid,1000)} | ${p95(t.rapid,1000)} | ${median(t.idle,1000)} | ${median(t.plain,1000000)} | ${median(t.styled,1000000)} |\n")
     }
+    let count=all[0].grid.len()
+    output.push("\nBoltTerm finished before Ghostty in ${plain_wins}/$count plain and ${styled_wins}/$count styled rounds.\n")
     .Some(move output)
 }
 pub fn main() -> u8 needs { std.sys.Fs,std.sys.Env,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
@@ -119,6 +127,9 @@ test "independent rounds pool by sample and incomplete repeats fail validation" 
     }
     let pooled=analyze([first.clone(),second.clone()]) ?? ""
     assert pooled.contains("| Ghostty | 3.00 | 3.00 | 3000.00 | 4000.00 |")
+    assert pooled.contains("0/2 plain and 0/2 styled")
+    let varied=first.replace("Ghostty,1,2000000,2000000,2000000,2000000","Ghostty,1,2000000,2000000,3000000,1500000")
+    assert (analyze([varied]) ?? "").contains("1/1 plain and 0/1 styled")
     assert analyze([first.clone(),header_line()]).is_none()
     assert analyze([first,second.replace("kitty,1r,","kitty,2,")]).is_none()
 }
