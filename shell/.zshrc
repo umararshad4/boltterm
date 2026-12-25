@@ -31,13 +31,28 @@ else
   bindkey '^[[F' end-of-line
   PROMPT='%F{#7ec8ff}%2~%f %(?.%F{#6ee4b4}.%F{#ff8074})❯%f '
 fi
-if (( ! $+functions[compdef] )); then
+function _boltterm_complete {
+  (( $+functions[compdef] )) && return 0
   autoload -Uz compinit
   if [[ -s $BOLTTERM_STATE/completion-$ZSH_VERSION ]]; then
     compinit -C -d "$BOLTTERM_STATE/completion-$ZSH_VERSION"
   else
     compinit -i -d "$BOLTTERM_STATE/completion-$ZSH_VERSION"
   fi
+  if (( $+functions[__zoxide_z_complete] )); then compdef __zoxide_z_complete z; fi
+}
+if [[ $BOLTTERM_PROFILE == fast ]]; then
+  # Pay for the completion registry on first Tab. ZLE keeps editing while
+  # normal history suggestions run without a completion subprocess.
+  function _boltterm_tab {
+    _boltterm_complete
+    bindkey '^I' expand-or-complete
+    zle expand-or-complete
+  }
+  zle -N _boltterm_tab
+  bindkey '^I' _boltterm_tab
+else
+  _boltterm_complete
 fi
 if [[ $BOLTTERM_PROFILE != personal ]]; then
   zstyle ':completion:*' menu select
@@ -51,11 +66,18 @@ if (( ! $+functions[z] && ! $+aliases[z] && $+commands[zoxide] )); then
     function zi { __zoxide_zi "$@" }
     if (( $+functions[__zoxide_z_complete] )); then compdef __zoxide_z_complete z; fi
   else
-    eval "$(command zoxide init zsh --cmd z)"
+    # zoxide emits a static hook. Cache only inside the private app state.
+    _bt_hook=$BOLTTERM_STATE/zoxide.zsh
+    if [[ ! -s $_bt_hook || $commands[zoxide] -nt $_bt_hook ]]; then
+      ( umask 077; command zoxide init zsh --cmd z >| "$_bt_hook.$$" && /bin/mv -f "$_bt_hook.$$" "$_bt_hook" )
+    fi
+    if [[ -s $_bt_hook ]]; then source "$_bt_hook"; else eval "$(command zoxide init zsh --cmd z)"; fi
+    unset _bt_hook
   fi
 fi
 if (( ! $+functions[_zsh_autosuggest_start] )); then
-  ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+  ZSH_AUTOSUGGEST_STRATEGY=(history)
+  [[ $BOLTTERM_PROFILE == fast ]] || ZSH_AUTOSUGGEST_STRATEGY+=(completion)
   ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
   for _bt_plugin in "$HOME/.config/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh" /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
     if [[ -r $_bt_plugin ]]; then
@@ -66,7 +88,7 @@ if (( ! $+functions[_zsh_autosuggest_start] )); then
     fi
   done
 fi
-if [[ $BOLTTERM_PROFILE != personal && -r "$HOME/.config/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
+if [[ $BOLTTERM_PROFILE == omz && -r "$HOME/.config/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
   source "$HOME/.config/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
 fi
 autoload -Uz add-zsh-hook
