@@ -28,7 +28,15 @@ priv fn exchange(data:str) -> str needs { Tty,std.sys.Stdio } fails { std.sys.Io
 }
 priv fn burst(text:str,count:u64,expected:str) -> u64 needs { Tty,std.sys.Stdio } fails { std.sys.IoError } {
     let chunk=std.text.with_capacity(text.len()*250)
-    for _ in 0..250 { chunk.push(text) }
+    // Never fill the screen with identical rows. Vary both the leading
+    // and trailing text, even when line lengths are constant.
+    for i in 0..250u64 {
+        let digits="${1000+i}"
+        chunk.push(digits)
+        chunk.push(text[0..text.len()-2])
+        chunk.push(digits)
+        chunk.push("\r\n")
+    }
     let began=Tty.now(8)
     for _ in 0..count/250 { std.sys.Stdio.write_out(chunk)? }
     if exchange("\x1b[6n")?!=expected { return 0 }
@@ -54,6 +62,13 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock }
             std.sys.write_text(file,"size\t${std.json.encode(dimensions)}\n")?
             return 2
         }
+        let idle:Vec<u64>=[]
+        for _ in 0..8u64 {
+            std.sys.Clock.sleep(std.time.millis(40))
+            let t0=Tty.now(8)
+            if exchange("\x1b[3;1Hh\x1b[6n")?!="\x1b[3;2R" { return 1 }
+            idle.push(Tty.now(8)-t0)
+        }
         let samples:Vec<u64>=[]
         for i in 0..144u64 {
             let text="\x1b[2;1H${i%10}\x1b[6n"
@@ -65,6 +80,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock }
         let color=burst("\x1b[38;2;116;225;182mINFO\x1b[0m GET /v1/sessions 200 \x1b[33m124us\x1b[0m · refresh\r\n",40000,"\x1b[30;1R")?
         if ascii==0 || color==0 { return 1 }
         let report="$start\t$ready\t$ascii\t$color"
+        for n in idle { report.push("\t$n") }
         for n in samples { report.push("\t$n") }
         report.push("\n")
         std.sys.write_text(file,report)?
