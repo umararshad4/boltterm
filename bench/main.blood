@@ -53,16 +53,20 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,s
         Tty.raw(mut raw)
         if Tty.set(0,0,raw)!=0 { return 2 }
         defer { let _=Tty.set(0,0,orig) }
-        let size=exchange("\x1b[999;999H\x1b[6n")?
+        // A terminal can report its initial placeholder size before the
+        // requested Retina window has been configured. Wait for the real grid.
+        std.sys.write_text(file,"waiting for 100x30")?
+        while exchange("\x1b[999;999H\x1b[6n")?!="\x1b[30;100R" {
+            if Tty.now(8)-start>4000000000 { return 1 }
+            std.sys.Clock.sleep(std.time.millis(2))
+        }
         let ready=Tty.now(8)
-        std.sys.write_text(file,"$start\t$ready\t${std.json.encode(size)}\n")?
-        if size.is_empty() { return 1 }
-        std.sys.Clock.sleep(std.time.millis(200))
-        let dimensions=exchange("\x1b[999;999H\x1b[6n")?
-        if dimensions!="\x1b[30;100R" {
-            std.sys.write_text(file,"size\t${std.json.encode(dimensions)}\n")?
+        std.sys.Clock.sleep(std.time.millis(250))
+        if exchange("\x1b[999;999H\x1b[6n")?!="\x1b[30;100R" {
+            std.sys.write_text(file,"unstable terminal size")?
             return 2
         }
+        std.sys.write_text(file,"idle reply mismatch")?
         let idle:Vec<u64>=[]
         for _ in 0..8u64 {
             std.sys.Clock.sleep(std.time.millis(40))
@@ -70,6 +74,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,s
             if exchange("\x1b[3;1Hh\x1b[6n")?!="\x1b[3;2R" { return 1 }
             idle.push(Tty.now(8)-t0)
         }
+        std.sys.write_text(file,"burst reply mismatch")?
         let samples:Vec<u64>=[]
         for i in 0..144u64 {
             let text="\x1b[2;1H${i%10}\x1b[6n"
@@ -77,6 +82,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,s
             if exchange(text)?!="\x1b[2;2R" { return 1 }
             if i>=16 { samples.push(Tty.now(8)-before) }
         }
+        std.sys.write_text(file,"output reply mismatch")?
         let ascii=burst("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde\r\n",100000,"\x1b[30;1R")?
         let color=burst("\x1b[38;2;116;225;182mINFO\x1b[0m GET /v1/sessions 200 \x1b[33m124us\x1b[0m · refresh\r\n",40000,"\x1b[30;1R")?
         if ascii==0 || color==0 { return 1 }

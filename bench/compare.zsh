@@ -29,7 +29,7 @@ function measure_terminal {
   esac
   "$bench" --launch "$name" "$round" "$tmp/$name-$round" "$args[@]"
 }
-print -n 'terminal,round,child_ns,first_reply_ns,plain_ns,styled_ns'
+print -n 'terminal,round,child_ns,grid_ready_ns,plain_ns,styled_ns'
 for j in {1..8}; do print -n ",idle_${j}_ns"; done
 for j in {1..128}; do print -n ",burst_${j}_ns"; done
 print
@@ -38,7 +38,9 @@ for ((i=0;i<=rounds;i++)); do
     name=$tools[$(((i+j)%4+1))]
     print -u2 -- "Round $i / $rounds · $name"
     if ((i==0)); then measure_terminal "$name" "$i" >/dev/null
-    else measure_terminal "$name" "$i"
+    elif ! measure_terminal "$name" "$i"; then
+      print -u2 -- "Invalid round $i for $name. Retrying once."
+      measure_terminal "$name" "${i}r"
     fi
   done
 done
