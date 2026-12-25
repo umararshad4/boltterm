@@ -42,10 +42,11 @@ priv fn burst(text:str,count:u64,expected:str) -> u64 needs { Tty,std.sys.Stdio 
     if exchange("\x1b[6n")?!=expected { return 0 }
     Tty.now(8)-began
 }
-pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Process } fails { std.sys.IoError } {
     provide { Tty } {
         let start=Tty.now(8)
         let file=std.sys.Env.arg(0) ?? return 2
+        if file=="--launch" { return launch(std.os.args())? }
         let orig:[u64;32]=[0;32]
         if Tty.get(0,mut orig)!=0 { return 2 }
         let raw=orig
