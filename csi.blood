@@ -1,0 +1,160 @@
+namespace boltterm
+
+priv fn start_csi(mut s:Screen) {
+    s.state=2
+    s.last=0
+    s.args[0]=0
+    s.prefix=0
+    s.inter=0
+    s.too_long=false
+}
+priv fn mode(mut s:Screen,n:u32,on:bool) {
+    if s.prefix!=63 {
+        if n==4 { s.insert=on }
+        return
+    }
+    match n {
+        1 => { s.cursor_keys=on },
+        6 => {
+            s.origin=on
+            let y=if on { s.g.top } else { 0u64 }
+            move_to(mut s.g,0,y)
+        },
+        7 => { s.g.wrap=on; s.g.pending=false },
+        25 => { s.cursor=on; s.g.serial+=1 },
+        47 | 1047 | 1049 => { switch_buffer(mut s,on,n!=47) },
+        1048 => {
+            if on { s.g.sx=s.g.x; s.g.sy=s.g.y }
+            else { let x=s.g.sx; let y=s.g.sy; move_to(mut s.g,x,y) }
+        },
+        1000 | 1002 | 1003 => { s.mouse=if on { n } else { 0 } },
+        1004 => { s.focus=on },
+        1006 => { s.sgr_mouse=on },
+        2004 => { s.paste=on },
+        2026 => { s.synchronized=on },
+        _ => {},
+    }
+}
+priv fn clear_history(mut g:Grid) {
+    let rows:Vec<Row>=Vec.with_capacity(g.h)
+    for y in 0..g.h {
+        let i=live(g,y)
+        let r=Row {cells:[]}
+        std.mem.swap(mut r,mut g.lines[i])
+        rows.push(move r)
+    }
+    g.lines=move rows
+    g.base=0
+    g.offset=0
+    g.serial+=1
+}
+priv fn erase_display(mut g:Grid,n:u32) {
+    let x=g.x; let y=g.y; let w=g.w
+    if n==3 { clear_history(mut g); return }
+    if n>2 { return }
+    for j in 0..g.h {
+        if n==0 && j<y || n==1 && j>y { continue }
+        let start=if n==0 && j==y { x } else { 0u64 }
+        let end=if n==1 && j==y { x+1 } else { w }
+        erase(mut g,j,start,end)
+    }
+    g.pending=false
+}
+
+priv fn csi(mut s:Screen,op:u8) {
+    let a=s.args[0]
+    let n=std.num.max(1,a.to_u64())
+    let b=if s.last>0 { s.args[1].to_u64() } else { 0u64 }
+    let w=s.g.w; let h=s.g.h
+    let x=s.g.x; let y=s.g.y
+    let top=s.g.top; let bottom=s.g.bottom
+    let origin=if s.origin { top } else { 0u64 }
+    let limit=if s.origin { bottom } else { h-1 }
+    match op {
+        65 => move_to(mut s.g,x,std.num.max(origin,sub(y,n))),
+        66 | 101 => move_to(mut s.g,x,std.num.min(limit,y+n)),
+        67 | 97 => move_to(mut s.g,x+n,y),
+        68 => move_to(mut s.g,sub(x,n),y),
+        69 => move_to(mut s.g,0,std.num.min(limit,y+n)),
+        70 => move_to(mut s.g,0,std.num.max(origin,sub(y,n))),
+        71 | 96 => move_to(mut s.g,n-1,y),
+        72 | 102 => move_to(mut s.g,sub(b,1),std.num.min(limit,origin+n-1)),
+        73 => move_to(mut s.g,(x/8+n)*8,y),
+        74 => erase_display(mut s.g,a),
+        75 => {
+            if a==0 { erase(mut s.g,y,x,w) }
+            else if a==1 { erase(mut s.g,y,0,x+1) }
+            else if a==2 { erase(mut s.g,y,0,w) }
+            s.g.pending=false
+        },
+        76 | 77 => {
+            if y>=top && y<=bottom { shift_rows(mut s.g,y,bottom,n,op==77,false) }
+        },
+        64 | 80 => { shift_chars(mut s.g,n,op==64); s.g.pending=false },
+        83 | 84 => shift_rows(mut s.g,top,bottom,n,op==83,false),
+        88 => erase(mut s.g,y,x,x+n),
+        90 => move_to(mut s.g,sub((x+7)/8,n)*8,y),
+        98 => {
+            let last=s.graphic
+            for _ in 0..std.num.min(n,w*h) { glyph(mut s,last) }
+        },
+        99 => {
+            if s.prefix==62 { reply(mut s,"\x1b[>0;10;0c") }
+            else if s.prefix==0 { reply(mut s,"\x1b[?1;2c") }
+        },
+        100 => move_to(mut s.g,x,std.num.min(limit,origin+n-1)),
+        104 | 108 => {
+            for k in 0..s.last+1 { let code=s.args[k]; mode(mut s,code,op==104) }
+        },
+        109 => { if s.prefix==0 { sgr(mut s.g.style,s.args[0..s.last+1]) } },
+        110 => {
+            if a==5 { reply(mut s,"\x1b[0n") }
+            else if a==6 {
+                let mark=if s.prefix==63 { "?" } else { "" }
+                let response="\x1b[$mark${sub(y,origin)+1};${x+1}R"
+                reply(mut s,response)
+            }
+        },
+        113 => { if s.inter==32 && a<=6 { s.shape=a; s.g.serial+=1 } },
+        114 => {
+            let last=if b==0 { h } else { b }
+            if n<last && last<=h {
+                s.g.top=n-1; s.g.bottom=last-1
+                let target=if s.origin { n-1 } else { 0u64 }
+                move_to(mut s.g,0,target)
+            }
+        },
+        115 => { s.g.sx=x; s.g.sy=y },
+        116 => { if a==18 { reply(mut s,"\x1b[8;$h;${w}t") } },
+        117 => { let sx=s.g.sx; let sy=s.g.sy; move_to(mut s.g,sx,sy) },
+        _ => {},
+    }
+}
+
+priv fn csi_byte(mut s:Screen,b:u8) {
+    if b>=64 && b<=126 {
+        s.state=0
+        if !s.too_long { csi(mut s,b) }
+    } else if b>=48 && b<=57 {
+        s.args[s.last]=std.num.min(1000000u32,s.args[s.last]*10+(b-48).to_u32())
+    } else if b==59 || b==58 {
+        if s.last==31 { s.too_long=true; return }
+        // Ignore the omitted color-space field in 38:2::R:G:B.
+        if b==58 && s.last>=2 && s.args[s.last]==0 && s.args[s.last-1]==2 &&
+            (s.args[s.last-2]==38 || s.args[s.last-2]==48) { return }
+        s.last+=1
+        s.args[s.last]=0
+    } else if b>=60 && b<=63 { s.prefix=b }
+    else if b>=32 && b<=47 { s.inter=b }
+    else if b==27 { s.state=1 }
+    else if b==24 || b==26 { s.state=0 }
+}
+test "bounded CSI coordinates and DEC modes" {
+    let s=screen(12,5,50)
+    start_csi(mut s)
+    for b in std.bytes.of_str("999999999;0H") { csi_byte(mut s,b) }
+    assert s.g.y==4 && s.g.x==0
+    start_csi(mut s)
+    for b in std.bytes.of_str("?1;25;2004h") { csi_byte(mut s,b) }
+    assert s.cursor_keys && s.cursor && s.paste
+}
