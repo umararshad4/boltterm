@@ -9,3 +9,9 @@ check:
 	$(BLOOD) lint
 test:
 	$(BLOOD) test --release
+.PHONY: desktop package
+desktop: all
+	build/boltterm --render-test
+	/bin/zsh -f tests/desktop.zsh
+package: all
+	/bin/zsh -f package.zsh

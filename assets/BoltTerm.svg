@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="glass" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#373e49"/><stop offset=".6" stop-color="#1d222c"/><stop offset="1" stop-color="#10141e"/></linearGradient>
+<linearGradient id="frame" x1="0" y1="0" x2=".6" y2="1"><stop stop-color="#727c8b"/><stop offset="1" stop-color="#202832"/></linearGradient>
+<linearGradient id="charge" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#b7ffe1"/><stop offset="1" stop-color="#41e8a0"/></linearGradient>
+</defs>
+<rect x="78" y="90" rx="204" width="868" height="868" fill="#0c111b" opacity=".2"/>
+<rect x="78" y="76" rx="204" width="868" height="868" fill="url(#frame)"/>
+<rect x="85" y="83" rx="199" width="854" height="854" fill="url(#glass)"/>
+<path d="M122 308Q122 127 309 127H710Q900 127 900 310V705Q900 894 712 894H308Q122 894 122 706Z" fill="#0d121a" stroke="#10141c" stroke-width="7"/>
+<path d="M281 297L492 475Q506 488 492 504L281 684" fill="none" stroke="#eef3fa" stroke-width="77" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M700 265L547 510L660 505L543 743L803 432L680 434L758 265Z" fill="url(#charge)" stroke="url(#charge)" stroke-width="13" stroke-linejoin="round"/>
+</svg>
