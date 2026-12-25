@@ -98,7 +98,15 @@ priv fn drain_pane(mut p:Pane,mut buf:[u8],limit:u64) -> u64 needs { Pty,std.sys
     flush(mut p.shell)
     loop {
         let n=receive(mut p.shell,mut buf)
-        if n==0 { break }
+        if n==0 {
+            // A producer can block on the small kernel PTY queue. During
+            // a flood, let it wake without spinning up another AppKit turn.
+            if !p.shell.eof && bytes>=512 && std.sys.Clock.now()-start<2300000 {
+                let watch=Watch {fd:p.shell.fd}
+                if Pty.poll(mut watch,1,1)>0 { continue }
+            }
+            break
+        }
         feed(mut p.s,buf[0..n])
         bytes+=n
         if !p.s.answer.is_empty() {
