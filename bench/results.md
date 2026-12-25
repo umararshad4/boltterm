@@ -9,7 +9,7 @@ Measured locally on macOS 27.2.1, arm64, with Blood 0.0.23 in release mode. Each
 | BoltTerm 0.1.0 | 9.56 | 145.35 | 28.56 | 51.29 | 356.15 | 107.96 | 44.34 |
 | Ghostty 1.4.0 | 179.04 | 222.92 | 55.23 | 89.00 | 175.79 | 52.71 | 15.61 |
 | Alacritty 0.17.0 | 230.78 | 258.22 | 69.13 | 105.42 | 129.54 | 115.68 | 46.65 |
-| kitty 0.51.1 | 399.06 | 426.78 | 1641.96 | 3656.46 | 258.27 | 99.03 | 33.36 |
+| kitty 0.51.1 | 399.06 | 426.77 | 1641.96 | 3656.46 | 258.27 | 99.03 | 33.36 |
 
 Lower is better. All values are medians except the p95 column. The plain workload is 100,000 changing rows (8,800,000 bytes). Styled output covers 40,000 changing rows (3,360,000 bytes). Individual cursor requests are pooled across the eight trials. Each terminal contributed 1,024 burst and 64 idle samples. Child start is time to the child program's main function. The launch path starts the child before setting up the AppKit window in BoltTerm. Grid ready is the more useful startup measure. None of these is a hardware key-to-photon measurement.
 
