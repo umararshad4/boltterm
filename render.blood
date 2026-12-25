@@ -10,12 +10,13 @@ priv struct Paint {
     surface:Canvas,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
 }
 priv struct Surface {
-    rows:Vec<Paint>,generation:u64=0,identity:u64=0,redraws:u64=0
+    rows:Vec<Paint>, snapshots:Vec<Vec<Cell>>,generation:u64=0,identity:u64=0,redraws:u64=0
 }
-priv fn surface() -> Surface { Surface {rows:[]} }
+priv fn surface() -> Surface { Surface {rows:[],snapshots:[]} }
 priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
     for row in view.rows { dispose(row.surface) }
     view.rows.clear()
+    view.snapshots.clear()
     view.generation=0
 }
 priv fn layout(mut view:Surface,root:Obj,m:Metrics,scale:f64,height:f64,left:f64,cols:u64,rows:u64) needs { Draw,Mac } {
@@ -25,6 +26,7 @@ priv fn layout(mut view:Surface,root:Obj,m:Metrics,scale:f64,height:f64,left:f64
         let y=height-TOP-(i+1).to_f64()*m.ch
         let c=canvas(root,Rect {x:left,y:y,w:width,h:m.ch},scale)
         view.rows.push(Paint {surface:c})
+        view.snapshots.push(Vec.with_capacity(cols))
     }
 }
 priv fn muted(fg:u32) -> u32 {
@@ -111,6 +113,17 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         let stamp=x*8+s.shape.to_u64()
         let old=view.rows[y]
         if !force && old.rev==rev && old.from==a && old.to==b && old.caret==stamp { continue }
+        // At high scroll rates a row can be invalidated and then reach the
+        // same visual state before display. Compare actual cells, not hashes.
+        let used=s.g.lines[i].used
+        if !force && old.from==a && old.to==b && old.caret==stamp && view.snapshots[y].len()==used {
+            let same=for k in 0..used {
+                if s.g.lines[i].cells[k]!=view.snapshots[y][k] { break false }
+            } else { true }
+            if same { view.rows[y].rev=rev; continue }
+        }
+        view.snapshots[y].clear()
+        for k in 0..used { view.snapshots[y].push(s.g.lines[i].cells[k]) }
         paint_row(old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape)
         view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1

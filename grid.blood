@@ -6,7 +6,7 @@ priv const ACCENT:u32=0x77e4b1
 priv const WIDE:u16=128
 
 // A cell is 16 bytes. A zero scalar marks the trailing half of a wide glyph.
-@derive(Copy)
+@derive(std.Eq,Copy)
 priv struct Cell { cp:u32=32, fg:u32=INK, bg:u32=PAPER, flags:u16=0, suffix:u16=0 }
 
 priv struct Row {
