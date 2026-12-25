@@ -1,0 +1,190 @@
+namespace boltterm
+
+priv fn activate_tab(mut d:Desk,i:u64) {
+    if i>=d.tabs.len() { return }
+    d.active=i
+    d.layout=true
+    d.chrome=true
+    d.mode=0
+    d.dragging=false
+}
+priv fn refocus(mut d:Desk,i:u64) {
+    let t=d.active
+    if d.tabs[t].focus==i || i>=d.tabs[t].panes.len() { return }
+    for j in 0..d.tabs[t].panes.len() { d.tabs[t].panes[j].dirty=true }
+    d.tabs[t].focus=i
+    d.chrome=true
+    d.dragging=false
+}
+priv fn add_shell(mut d:Desk,profile:str,split:bool,stacked:bool,m:Metrics) needs { Pty,std.sys.Fs } {
+    let w=width_in(d.w-PAD*2.0,m.cw)
+    let h=height_in(d.h-TOP-FOOT-6.0,m.ch)
+    if !spawn_pane(mut d,split,stacked,profile,[],w,h) { d.chrome=true }
+}
+
+priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
+    let flags=Mac.mods(event)
+    let code=Mac.key(event)
+    let shift=flags&SHIFT!=0
+    let t=d.active; let k=d.tabs[t].focus
+    let profile=d.profile.clone()
+    if flags&CMD!=0 {
+        if code==12 { d.quit=true }
+        else if code==13 { close_pane(mut d,t,k) }
+        else if code==17 { add_shell(mut d,if shift { "personal" } else if flags&ALT!=0 { "omz" } else { profile.clone() },false,false,m) }
+        else if code==2 { add_shell(mut d,profile,true,shift,m) }
+        else if code==30 || code==33 {
+            let count=d.tabs.len()
+            if d.tabs[t].panes.len()==2 && !shift { refocus(mut d,1-k) }
+            else { activate_tab(mut d,if code==30 { (t+1)%count } else { (t+count-1)%count }) }
+        } else if code==24 || code==27 || code==29 {
+            d.size=if code==29 { 14.0 } else if code==24 { std.num.min(d.size+1.0,30.0) } else { std.num.max(d.size-1.0,9.0) }
+            d.layout=true
+        } else if code==40 {
+            clear_history(mut d.tabs[t].panes[k].s.g)
+            send_input(mut d.tabs[t].panes[k],"\x0c")
+        } else if code==123 || code==124 {
+            send_input(mut d.tabs[t].panes[k],if code==123 { "\x01" } else { "\x05" })
+        } else if code==46 { return false }
+        else {
+            let key=to_text(Mac.plain(event))
+            if key.len()==1 && key.byte(0)>=49 && key.byte(0)<=57 { activate_tab(mut d,(key.byte(0)-49).to_u64()) }
+            else { return false }
+        }
+        return true
+    }
+    if code==48 && flags&CTRL!=0 {
+        let count=d.tabs.len()
+        activate_tab(mut d,if shift { (t+count-1)%count } else { (t+1)%count })
+        return true
+    }
+    if (code==116 || code==121) && !d.tabs[t].panes[k].s.alt {
+        let lines=d.tabs[t].panes[k].s.g.h.to_i64()-1
+        scroll(mut d.tabs[t].panes[k],if code==116 { lines } else { -lines })
+        d.chrome=true
+        return true
+    }
+    let keys=key_bytes(code,flags,to_text(Mac.chars(event)),to_text(Mac.plain(event)),d.tabs[t].panes[k].s.cursor_keys)
+    send_input(mut d.tabs[t].panes[k],keys)
+    true
+}
+
+priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
+    let kind=Mac.kind(ev)
+    if kind==10 {
+        if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==46 { Mac.minimise(w.win,w.app); return false }
+        if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==3 && Mac.mods(ev)&CTRL!=0 { Mac.full(w.win,w.app); return false }
+        if key_down(mut d,ev,m) { return true }
+    }
+    Mac.send(w.app,ev)
+    false
+}
+
+priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Mac,Draw,Pty } {
+    let rect=Mac.bounds(w.view)
+    let scale=Mac.scale(w.win)
+    let focused=Mac.is_key(w.win)!=0
+    let t=d.active
+    if d.focused!=focused {
+        d.focused=focused
+        let k=d.tabs[t].focus
+        d.tabs[t].panes[k].dirty=true
+        if d.tabs[t].panes[k].s.focus { send(mut d.tabs[t].panes[k].shell,if focused { "\x1b[I" } else { "\x1b[O" }) }
+    }
+    if rect.w<300.0 || rect.h<150.0 || scale<=0.0 { return }
+    if rect.w!=d.w || rect.h!=d.h { d.w=rect.w; d.h=rect.h; d.layout=true }
+    if m.size!=d.size || d.scale!=scale {
+        release_metrics(m)
+        d.scale=scale
+        m=metrics(d.size,d.scale)
+        d.layout=true
+    }
+    if d.flash!=0 && now>d.flash { d.flash=0; d.chrome=true }
+    let change=d.layout || d.chrome
+    for p in d.tabs[t].panes { if p.dirty { change=true } }
+    if !change { return }
+    transaction()
+    if d.layout { resize_scene(mut sc,w,mut d,m) }
+    for j in 0..d.tabs[t].panes.len() {
+        if !d.tabs[t].panes[j].dirty { continue }
+        let since=d.tabs[t].panes[j].sync_start
+        if since>0 && now>=since && now-since<150000000 { continue }
+        d.tabs[t].panes[j].dirty=false
+        let p=d.tabs[t].panes[j]
+        render(mut sc.views[j],p.s,m,p.id,p.sel,focused && j==d.tabs[t].focus)
+        scroll_bar(sc.bars[j],p)
+    }
+    if d.chrome { paint_chrome(sc,d); d.chrome=false }
+    finish_frame()
+}
+
+priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Clock } {
+    let any=false
+    let t=d.tabs.len()
+    while t>0 {
+        t-=1
+        let k=d.tabs[t].panes.len()
+        while k>0 {
+            k-=1
+            let prompts=d.tabs[t].panes[k].s.prompt_count
+            let n=drain_pane(mut d.tabs[t].panes[k],mut buf,if t==d.active { 1048576 } else { 65536 })
+            if n>0 {
+                any=true
+                if d.tabs[t].panes[k].s.prompt_count!=prompts { d.chrome=true }
+                if d.tabs[t].panes[k].s.bell {
+                    d.tabs[t].panes[k].s.bell=false
+                    d.flash=now+200000000
+                    d.chrome=true
+                }
+            }
+            if d.tabs[t].panes[k].shell.eof { close_pane(mut d,t,k) }
+        }
+    }
+    reap(mut d)
+    any
+}
+
+priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    let profile=d.profile.clone()
+    let cols=if d.cols!=0 { d.cols } else { 124u64 }
+    let rows=if d.rows!=0 { d.rows } else { 29u64 }
+    if !spawn_pane(mut d,false,false,profile,cmd,cols,rows) { std.sys.Stdio.eprintln("Could not open a PTY for this profile."); return 1 }
+    defer shutdown(mut d)
+    let w=window()
+    let m=metrics(d.size,Mac.scale(w.win))
+    defer release_metrics(m)
+    let sc=scene(w,d)
+    defer release_scene(mut sc)
+    let mode=ns("kCFRunLoopDefaultMode")
+    let buf:[u8;65536]=[0;65536]
+    let start=std.sys.Clock.now()
+    let last=start
+    let next=start
+    let burst=false
+    present(w)
+    if demo { std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")? }
+    while !d.quit {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let now=std.sys.Clock.now()
+        if demo && now-start>7000000000 { break }
+        let changed=output(mut d,mut buf,now)
+        if d.quit { break }
+        if changed { last=now }
+        if now>=next || !changed || d.layout {
+            paint(w,mut d,mut sc,mut m,now)
+            next=now+8000000
+        }
+        let wait=if changed || burst { 0.0 } else if now-last<200000000 { 0.001 } else { 0.012 }
+        burst=false
+        let raw=next_event(w,mode,wait)
+        if raw!=0 {
+            let event=Obj {raw:raw}
+            burst=handle(w,mut d,event,m)
+            if burst { last=now }
+            Mac.update(w.app)
+            if Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && now-start>1000000000 { break }
+        }
+    }
+    0
+}
