@@ -42,39 +42,53 @@ priv fn collect(mut series:Trials,row:Vec<str>) -> bool {
     }
     true
 }
-priv fn analyze(input:str) -> Option<str> {
+priv fn analyze(inputs:Vec<str>) -> Option<str> {
     let all=[trials("BoltTerm"),trials("Ghostty"),trials("Alacritty"),trials("kitty")]
-    let header="terminal,round,child_ns,grid_ready_ns,plain_ns,styled_ns"
-    for j in 1..9u64 { header.push(",idle_${j}_ns") }
-    for j in 1..129u64 { header.push(",burst_${j}_ns") }
-    let first=true
-    for line in input.split("\n") {
-        if first {
-            if line!=header { return .None }
-            first=false
-            continue
+    let header=header_line()
+    for input in inputs {
+        let previous=all[0].grid.len()
+        for t in mut all { t.rounds=[false;101] }
+        let first=true
+        for line in input.split("\n") {
+            if first {
+                if line!=header { return .None }
+                first=false
+                continue
+            }
+            if line.is_empty() { continue }
+            let row=line.split(",")
+            if row.len()!=142 { return .None }
+            let id=match row[0] { "BoltTerm"=>0u64,"Ghostty"=>1u64,"Alacritty"=>2u64,"kitty"=>3u64,_=>return .None }
+            if !collect(mut all[id],row) { return .None }
         }
-        if line.is_empty() { continue }
-        let row=line.split(",")
-        if row.len()!=142 { return .None }
-        let id=match row[0] { "BoltTerm"=>0u64,"Ghostty"=>1u64,"Alacritty"=>2u64,"kitty"=>3u64,_=>return .None }
-        if !collect(mut all[id],row) { return .None }
+        let n=all[0].grid.len()-previous
+        if n==0 { return .None }
+        for t in all {
+            if t.grid.len()!=previous+n { return .None }
+            for i in 1..n+1 { if !t.rounds[i] { return .None } }
+        }
     }
-    let n=all[0].grid.len()
-    if n==0 { return .None }
+    if all[0].grid.is_empty() { return .None }
     let output="| Terminal | Child starts (ms) | Grid ready (ms) | Burst (µs) | Burst p95 (µs) | Idle (µs) | Plain (ms) | Styled (ms) |\n|---|---:|---:|---:|---:|---:|---:|---:|\n"
     for t in mut all {
-        if t.grid.len()!=n { return .None }
-        for i in 1..n+1 { if !t.rounds[i] { return .None } }
         t.launch.sort(); t.grid.sort(); t.rapid.sort(); t.idle.sort(); t.plain.sort(); t.styled.sort()
         output.push("| ${t.name} | ${median(t.launch,1000000)} | ${median(t.grid,1000000)} | ${median(t.rapid,1000)} | ${p95(t.rapid,1000)} | ${median(t.idle,1000)} | ${median(t.plain,1000000)} | ${median(t.styled,1000000)} |\n")
     }
     .Some(move output)
 }
 pub fn main() -> u8 needs { std.sys.Fs,std.sys.Env,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
-    let file=std.sys.Env.arg(0) ?? return 2
-    let text=std.sys.Fs.read_text(file)?
-    let report=analyze(text) ?? {
+    let files=std.os.args()
+    if files.is_empty() { return 2 }
+    let samples:Vec<str>=[]
+    for file in files {
+        let data=std.sys.Fs.read_text(file)?
+        if samples.contains(data) {
+            std.sys.Stdio.eprintln("Duplicate trial set.")
+            return 1
+        }
+        samples.push(move data)
+    }
+    let report=analyze(samples) ?? {
         std.sys.Stdio.eprintln("Expected complete, unique, positive trial rows for all four terminals.")
         return 1
     }
@@ -85,5 +99,26 @@ test "summary rounds only once and uses nearest rank for the tail" {
     assert median([426774791u64,426774792u64],1000000)=="426.77"
     assert median([15000u64,15010u64],1000)=="15.01"
     assert p95([9900u64,11900u64,35001u64],1000)=="35.00"
-    assert analyze("").is_none() && analyze("terminal,round\nBoltTerm,1").is_none()
+    assert analyze([""]).is_none() && analyze(["terminal,round\nBoltTerm,1"]).is_none()
+}
+
+priv fn header_line() -> str {
+    let header="terminal,round,child_ns,grid_ready_ns,plain_ns,styled_ns"
+    for j in 1..9u64 { header.push(",idle_${j}_ns") }
+    for j in 1..129u64 { header.push(",burst_${j}_ns") }
+    header
+}
+
+test "independent rounds pool by sample and incomplete repeats fail validation" {
+    let first=header_line()
+    let second=header_line()
+    for name in ["BoltTerm","Ghostty","Alacritty","kitty"] {
+        first.push("\n$name,1")
+        second.push("\n$name,1r")
+        for _ in 0..140 { first.push(",2000000"); second.push(",4000000") }
+    }
+    let pooled=analyze([first.clone(),second.clone()]) ?? ""
+    assert pooled.contains("| Ghostty | 3.00 | 3.00 | 3000.00 | 4000.00 |")
+    assert analyze([first.clone(),header_line()]).is_none()
+    assert analyze([first,second.replace("kitty,1r,","kitty,2,")]).is_none()
 }
