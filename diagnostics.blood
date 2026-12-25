@@ -35,6 +35,35 @@ priv fn render_test(visible_window:bool) -> u8 needs { Draw,Mac,std.sys.Stdio,st
         if raw!=0 { Mac.send(ui.app,Obj {raw:raw}) }
         Mac.update(ui.app)
     }
+    if !visible_window {
+        // A quarter-row gesture must leave the rest of the viewport cached.
+        for i in 0..160u64 { feed(mut s,"\r\nrow $i  ──  incremental scrolling") }
+        transaction()
+        render(mut view,s,m,1,Selection {},true)
+        finish_frame()
+        let before=view.redraws
+        let samples:Vec<u64>=[]
+        for i in 0..240u64 {
+            let began=std.sys.Clock.now()
+            scroll_by(mut s.g,0.25)
+            transaction()
+            render(mut view,s,m,1,Selection {},true)
+            finish_frame()
+            samples.push(std.sys.Clock.now()-began)
+            if i==0 && view.shift==0.0 { return 4 }
+        }
+        let changed=view.redraws-before
+        if changed!=60 || view.shift!=0.0 || s.g.offset!=60 { return 5 }
+        samples.sort()
+        std.sys.Stdio.write_out("Scroll · 240 quarter-row frames · $changed rows repainted · median ${(samples[119]+samples[120])/2000} µs · p95 ${samples[227]/1000} µs\n")?
+        for _ in 0..240u64 {
+            scroll_by(mut s.g,-0.25)
+            transaction()
+            render(mut view,s,m,1,Selection {},true)
+            finish_frame()
+        }
+        if s.g.offset!=0 || view.shift!=0.0 || view.head!=0 { return 6 }
+    }
     clear_surface(mut view)
     0
 }
