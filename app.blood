@@ -29,8 +29,18 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     let t=d.active; let k=d.tabs[t].focus
     let profile=d.profile.clone()
     if flags&CMD!=0 {
-        if code==12 { d.quit=true }
-        else if code==13 { close_pane(mut d,t,k) }
+        if code==12 { request_quit(mut d) }
+        else if code==8 {
+            let p=d.tabs[t].panes[k]
+            copy_to_board(copy_range(p.s,p.sel))
+        }
+        else if code==9 { paste(mut d.tabs[t].panes[k]) }
+        else if code==0 {
+            let len=d.tabs[t].panes[k].s.g.lines.len()*d.tabs[t].panes[k].s.g.w
+            d.tabs[t].panes[k].sel=Selection {anchor:0,end:len}
+            d.tabs[t].panes[k].dirty=true
+        }
+        else if code==13 { request_close(mut d,t,k) }
         else if code==17 { add_shell(mut d,if shift { "personal" } else if flags&ALT!=0 { "omz" } else { profile.clone() },false,false,m) }
         else if code==2 { add_shell(mut d,profile,true,shift,m) }
         else if code==30 || code==33 {

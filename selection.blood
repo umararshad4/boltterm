@@ -1,0 +1,92 @@
+namespace boltterm
+
+priv fn copy_range(s:Screen,sel:Selection) -> str {
+    let start=std.num.min(sel.anchor,sel.end)
+    let end=std.num.min(std.num.max(sel.anchor,sel.end),s.g.w*s.g.lines.len())
+    if end<=start { return "" }
+    let out=""
+    let final=(end-1)/s.g.w
+    for y in start/s.g.w..final+1 {
+        let left=if y==start/s.g.w { start%s.g.w } else { 0u64 }
+        let right=if y==final { end-y*s.g.w } else { s.g.w }
+        let row=s.g.lines[index(s.g,y)]
+        let text=row_text(row,s.suffixes,left,right)
+        if right==s.g.w && !row.wrapped { out.push(text.trim_end_view()) }
+        else { out.push(text) }
+        if y<final && !row.wrapped { out.push_byte(10) }
+    }
+    out
+}
+
+priv fn select_token(g:Grid,pos:u64,whole:bool) -> Selection {
+    let first=pos/g.w*g.w
+    if whole { return Selection {anchor:first,end:first+g.w} }
+    let row=g.lines[index(g,pos/g.w)]
+    let x=pos%g.w
+    if x>=row.used { return Selection {} }
+    let sep=delimiter(row.cells[x].cp)
+    let l=x; let r=x+1
+    while l>0 && delimiter(row.cells[l-1].cp)==sep { l-=1 }
+    while r<row.used && delimiter(row.cells[r].cp)==sep { r+=1 }
+    Selection {anchor:first+l,end:first+r}
+}
+priv fn delimiter(cp:u32) -> bool {
+    cp==32 || cp==9 || cp==34 || cp==39 || cp==40 || cp==41 || cp==44 || cp==59 || cp==60 || cp==62 || cp==96
+}
+
+priv fn clipboard_text() -> str needs { Mac } {
+    to_text(Mac.read(Mac.board(Mac.pasteboard()),ns("public.utf8-plain-text")))
+}
+priv fn copy_to_board(text:str) needs { Mac } {
+    if text.is_empty() { return }
+    let board=Mac.board(Mac.pasteboard())
+    let _=Mac.clear(board)
+    let _=Mac.write(board,ns(text),ns("public.utf8-plain-text"))
+}
+priv fn confirm(message:str,note:str,action:str) -> bool needs { Mac } {
+    let a=Mac.make(Mac.alert())
+    defer Mac.release(a)
+    Mac.message(a,ns(message)); Mac.info(a,ns(note))
+    let _=Mac.add_button(a,ns("Cancel"))
+    let _=Mac.add_button(a,ns(action))
+    Mac.modal(a)==1001
+}
+priv fn paste(mut p:Pane) needs { Mac,Pty } {
+    let raw=clipboard_text()
+    if raw.is_empty() { return }
+    if raw.len()>8388608 {
+        let _=confirm("Paste exceeds 8 MiB","Use a file for large transfers.","OK")
+        return
+    }
+    if (raw.contains("\r") || raw.contains("\n")) && !confirm("Paste multiple lines?","The receiving program may execute pasted commands immediately.","Paste") { return }
+    let text=sanitize_paste(raw,p.s.paste)
+    send_input(mut p,text)
+}
+priv fn busy(p:Pane) -> bool needs { Pty } {
+    let group=Pty.group(p.shell.fd)
+    (group>0 && group!=p.shell.pid) || p.profile=="exec"
+}
+priv fn request_close(mut d:Desk,t:u64,k:u64) needs { Mac,Pty } {
+    if busy(d.tabs[t].panes[k]) && !confirm("Close this session?","A foreground job may still be running.","Close session") { return }
+    close_pane(mut d,t,k)
+}
+priv fn request_quit(mut d:Desk) needs { Mac,Pty } {
+    let count:u64=0
+    let job=false
+    for tab in d.tabs {
+        count+=tab.panes.len()
+        for p in tab.panes { if busy(p) { job=true } }
+    }
+    if (job || count>1) && !confirm("Quit BoltTerm?","This closes all $count terminal sessions, including running jobs.","Quit") { return }
+    d.quit=true
+}
+
+test "selection follows soft wrapping, excludes stale columns and supports word selection" {
+    let s=screen(5,4,10)
+    feed(mut s,"abcdeXYZ\r\n12345")
+    assert copy_range(s,Selection {anchor:15,end:0})=="abcdeXYZ\n12345"
+    feed(mut s,"\r\x1b[KHi!")
+    assert copy_range(s,Selection {anchor:10,end:15})=="Hi!"
+    let pick=select_token(s.g,6,false)
+    assert copy_range(s,pick)=="XYZ"
+}

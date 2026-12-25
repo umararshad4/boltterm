@@ -49,7 +49,7 @@ priv fn spawn_pane(mut d:Desk,split:bool,stacked:bool,profile:str,cmd:Vec<str>,c
     }
     let sh=if cmd.is_empty() { open_shell(cwd,profile,cols,rows) ?? return false }
         else { provide { std.mem.Arena } { spawn_program(cwd,cmd[0],cmd.slice(1,cmd.len()),cols,rows) ?? return false } }
-    let pane=Pane { shell:move sh,s:screen(cols,rows,10000),id:d.next_id,profile:profile.clone() }
+    let pane=Pane { shell:move sh,s:screen(cols,rows,10000),id:d.next_id,profile:if cmd.is_empty() { profile.clone() } else { "exec" } }
     d.next_id+=1
     if d.tabs.is_empty() && d.show_greeting && cmd.is_empty() {
         feed(mut pane.s,"\r\n  \x1b[1;38;2;119;228;177mϟ  BoltTerm\x1b[0m  \x1b[38;2;126;140;160m${VERSION}\x1b[0m\r\n\r\n")
