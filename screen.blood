@@ -32,9 +32,13 @@ priv fn row_text(row:Row,suffixes:Vec<str>,start:u64,end:u64) -> str {
     let out=std.text.with_capacity(std.num.min(row.used,end))
     let stop=std.num.min(row.used,end)
     let i=start
-    if i>0 && i<stop && row.cells[i].cp==0 { i-=1 }
+    if start>=stop { return "" }
+    if !row.text.is_empty() && row.uniform.flags&HIDDEN==0 {
+        return std.text.from_utf8_slice(row.text.view_of()[start..stop]) ?? ""
+    }
+    if i>0 && i<stop && cell_at(row,i).cp==0 { i-=1 }
     while i<stop {
-        let cell=row.cells[i]
+        let cell=cell_at(row,i)
         if cell.cp!=0 {
             if cell.flags&HIDDEN!=0 { out.push(" ") }
             else {
@@ -51,6 +55,7 @@ priv fn append_mark(mut s:Screen,cp:u32) {
     let i=live(s.g,s.g.y)
     let x=if s.g.pending { s.g.x } else { s.g.x-1 }
     if x>=s.g.lines[i].used { return }
+    expand_row(mut s.g.lines[i],s.g.w)
     if s.g.lines[i].cells[x].cp==0 && x>0 { x-=1 }
     let old=s.g.lines[i].cells[x]
     let tail=s.suffixes[old.suffix.to_u64()].clone()
@@ -93,25 +98,35 @@ priv fn glyph(mut s:Screen,cp:u32) {
 // into a row with one lookup and one damage stamp instead of one per byte.
 @inline(always)
 @overflow(wrap)
-priv fn write_ascii(mut cells:[Cell],x:u64,style:Cell,data:[u8],start:u64,stop:u64) -> u64 {
-    let i=start
-    let c=style
-    while i+16<=stop {
+priv fn write_ascii(mut cells:[Cell],fg:u32,bg:u32,flags:u16,data:[u8]) -> u64 {
+    let i:u64=0
+    let end=std.num.min(cells.len(),data.len())
+    while i+16<=end {
         let v=std.simd.u8x16.load(data,i)
         if !std.simd.u8x16.in_range(v,32,126).all() { break }
         for j in 0..16u64 {
-            c.cp=data[i+j].to_u32()
-            cells[x+(i-start)+j]=c
+            cells[i+j]=Cell {cp:data[i+j].to_u32(),fg:fg,bg:bg,flags:flags}
         }
         i+=16
     }
-    while i<stop {
+    while i<end {
         let b=data[i]
         if b<32 || b>126 { break }
-        c.cp=b.to_u32()
-        cells[x+(i-start)]=c
+        cells[i]=Cell {cp:b.to_u32(),fg:fg,bg:bg,flags:flags}
         i+=1
     }
+    i
+}
+@inline(always)
+@overflow(wrap)
+priv fn print_end(data:[u8],start:u64,end:u64) -> u64 {
+    let i=start
+    while i+16<=end {
+        let lane=std.simd.u8x16.load(data,i)
+        if !std.simd.u8x16.in_range(lane,32,126).all() { break }
+        i+=16
+    }
+    while i<end && data[i]>=32 && data[i]<127 { i+=1 }
     i
 }
 priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
@@ -120,9 +135,24 @@ priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
     let x=g.x
     let stop=start+std.num.min(data.len()-start,g.w-x)
     let cell=g.style
+    if x==g.lines[i].used && ((x==0 && stop-start>=16) ||
+        (!g.lines[i].text.is_empty() && g.lines[i].uniform==cell)) {
+        let end=print_end(data,start,stop)
+        if end-start>=16 || x>0 {
+            g.lines[i].uniform=cell
+            g.lines[i].text.push_bytes(data[start..end])
+            let after=x+(end-start)
+            g.lines[i].used=after
+            g.pending=after==g.w && g.wrap
+            g.x=std.num.min(g.w-1,after)
+            touch(mut g,i)
+            return end
+        }
+    }
+    expand_row(mut g.lines[i],g.w)
     fill_to(mut g.lines[i],x)
     cut_wide(mut g.lines[i],x)
-    let n=write_ascii(mut g.lines[i].cells.view_of_mut(),x,cell,data,start,stop)
+    let n=start+write_ascii(mut g.lines[i].cells.items.slice_mut(x,g.w),cell.fg,cell.bg,cell.flags,data[start..stop])
     let after=x+(n-start)
     if after<g.lines[i].used && g.lines[i].cells[after].cp==0 { g.lines[i].cells[after]=Cell {} }
     g.lines[i].used=std.num.max(g.lines[i].used,after)
@@ -166,4 +196,34 @@ test "bulk ASCII stops before controls at every lane" {
         assert s.g.lines[0].used==n && s.g.y==1 && s.g.x==4
         assert row_text(s.g.lines[1],s.suffixes,0,96)=="next"
     }
+}
+
+test "compressed scrollback preserves formatting and text across edits and wrapping" {
+    let s=screen(20,4,16)
+    feed(mut s,"\x1b[32mabcdefghijklmnopqr")
+    assert s.g.lines[0].text.len()==18
+    assert cell_at(s.g.lines[0],2).fg==palette(2)
+    feed(mut s,"stuvwxyz\x1b[0m\r\n")
+    assert copy_range(s,Selection {anchor:0,end:26})=="abcdefghijklmnopqrstuvwxyz"
+    feed(mut s,"\x1b[1;6H!\x1b[K")
+    assert row_text(s.g.lines[0],s.suffixes,0,20)=="abcde!"
+    assert cell_at(s.g.lines[0],4).fg==palette(2) && cell_at(s.g.lines[0],5).fg==INK
+    feed(mut s,"\x1b[3;1Habcdefghijklmnop\x1b[3;6H\x1b[2P")
+    assert row_text(s.g.lines[2],s.suffixes,0,20)=="abcdehijklmnop      "
+    feed(mut s,"\x1b[4;1Habcdefghijklmnop\u{301}界")
+    assert row_text(s.g.lines[3],s.suffixes,0,20)=="abcdefghijklmnoṕ界"
+}
+test "compact ring wraps, supports search and never reveals concealed glyphs" {
+    let s=screen(32,3,4)
+    for i in 0..30u64 { feed(mut s,"ordinary console row $i\r\n") }
+    let found=locate(s,"console",0,false) ?? Selection {}
+    assert copy_range(s,found)=="console"
+    let word=select_token(s.g,found.end-1,false)
+    assert copy_range(s,word)=="console"
+    feed(mut s,"\x1b[8mconcealed characters\x1b[0m")
+    assert locate(s,"concealed",0,false).is_none()
+    fit(mut s,12,6)
+    fit(mut s,40,6)
+    assert locate(s,"row 29",0,false).is_some()
+    assert locate(s,"concealed",0,false).is_none()
 }

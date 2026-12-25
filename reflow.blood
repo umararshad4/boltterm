@@ -41,7 +41,7 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
         let used=old.lines[pos].used
         let limit=if j==cursor { std.num.max(old.x+1,used) } else { used }
         for x in 0..limit {
-            let c=if x<used { old.lines[pos].cells[x] } else { Cell {} }
+            let c=if x<used { cell_at(old.lines[pos],x) } else { Cell {} }
             if row.used==w || (row.used+1==w && c.flags&WIDE!=0) {
                 row.wrapped=true
                 out.push(move row)

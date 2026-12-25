@@ -157,6 +157,10 @@ test "bytewise malformed input and resize storms stay in bounds" {
         if j%29==0 { feed(mut s,"\x1b[1;3r\x1b[L\x1b[M\x1b[0r") }
         assert s.g.x<s.g.w && s.g.y<s.g.h && s.g.lines.len()>=s.g.h
         assert s.g.lines.len()<=s.g.cap
-        for row in s.g.lines { assert row.used<=s.g.w && row.cells.len()==s.g.w }
+        for row in s.g.lines {
+            assert row.used<=s.g.w
+            if row.text.is_empty() { assert row.used==0 || row.cells.len()==s.g.w }
+            else { assert row.text.len()==row.used }
+        }
     }
 }

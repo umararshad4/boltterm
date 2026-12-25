@@ -24,10 +24,10 @@ priv fn select_token(g:Grid,pos:u64,whole:bool) -> Selection {
     let row=g.lines[index(g,pos/g.w)]
     let x=pos%g.w
     if x>=row.used { return Selection {} }
-    let sep=delimiter(row.cells[x].cp)
+    let sep=delimiter(cell_at(row,x).cp)
     let l=x; let r=x+1
-    while l>0 && delimiter(row.cells[l-1].cp)==sep { l-=1 }
-    while r<row.used && delimiter(row.cells[r].cp)==sep { r+=1 }
+    while l>0 && delimiter(cell_at(row,l-1).cp)==sep { l-=1 }
+    while r<row.used && delimiter(cell_at(row,r).cp)==sep { r+=1 }
     Selection {anchor:first+l,end:first+r}
 }
 priv fn delimiter(cp:u32) -> bool {

@@ -56,7 +56,7 @@ priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,t
     let codes:[u16;256]=[0;256]
     let points:[Point;256]=[Point {x:0.0,y:0.0};256]
     while i<row.used {
-        let first=row.cells[i]
+        let first=cell_at(row,i)
         let flags=first.flags
         let face_id:u64=(if flags&BOLD!=0 { 1u64 } else { 0u64 })+(if flags&ITALIC!=0 { 2u64 } else { 0u64 })
         let start=i
@@ -72,7 +72,7 @@ priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,t
         if complex { i+=if flags&WIDE!=0 { 2 } else { 1 } }
         else {
             while i<row.used && i-start<256 {
-                let ch=row.cells[i]
+                let ch=cell_at(row,i)
                 if ch.cp>=128 || ch.suffix!=0 || ch.fg!=first.fg || ch.bg!=first.bg || ch.flags!=flags ||
                     (i>=from && i<to)!=selected || (block && i==caret)!=under { break }
                 if ch.cp>32 {
@@ -156,12 +156,12 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         let used=s.g.lines[i].used
         if !force && old.from==a && old.to==b && old.caret==stamp && view.snapshots[y].len()==used {
             let same=for k in 0..used {
-                if s.g.lines[i].cells[k]!=view.snapshots[y][k] { break false }
+                if cell_at(s.g.lines[i],k)!=view.snapshots[y][k] { break false }
             } else { true }
             if same { view.rows[y].rev=rev; continue }
         }
         view.snapshots[y].clear()
-        for k in 0..used { view.snapshots[y].push(s.g.lines[i].cells[k]) }
+        for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
         paint_row(old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape)
         view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
