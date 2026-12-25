@@ -6,3 +6,6 @@ dist/
 *.dSYM/
 .DS_Store
 *.local
+
+shell/.zsh_history*
+shell/.zcompdump*

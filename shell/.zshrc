@@ -1,5 +1,6 @@
 if [[ -n $BOLTTERM_USER_DOTDIR ]]; then export ZDOTDIR=$_bt_base; else unset ZDOTDIR; fi
 unset BOLTTERM_USER_DOTDIR
+HISTFILE=$_bt_base/.zsh_history
 typeset -U path fpath
 path=($HOME/.local/bin $HOME/.atuin/bin /opt/homebrew/bin /opt/homebrew/sbin $path /usr/local/bin /usr/bin /bin /usr/sbin /sbin)
 if [[ $BOLTTERM_PROFILE == personal && -r $_bt_base/.zshrc ]]; then

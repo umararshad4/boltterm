@@ -1,0 +1,58 @@
+namespace boltterm
+
+priv struct Paths { root:str,home:str,original:str }
+
+priv fn shell_env(profile:str,paths:Paths) -> bool needs { Pty,std.sys.Fs } {
+    let root=paths.root
+    let home=paths.home
+    let original=paths.original
+    if profile!="personal" && profile!="fast" && profile!="omz" { return false }
+    if !home.starts_with("/") || !root.starts_with("/") { return false }
+    let state="$home/Library/Application Support/BoltTerm"
+    if !(std.sys.Fs.exists(state) ?? false) {
+        if (try std.sys.Fs.make_dir_all("$home/Library/Application Support")).is_err() { return false }
+        if (try std.sys.Fs.create_dir_mode(state,448)).is_err() && !(std.sys.Fs.exists(state) ?? false) { return false }
+    }
+    let st=std.sys.Fs.lstat(state) ?? return false
+    if !(st.kind is .Dir) || (st.mode & 18u16)!=0 || !(std.sys.Fs.exists("$root/.zshrc") ?? false) { return false }
+    provide { std.mem.Arena } {
+        if Pty.env(c"TERM",c"xterm-256color",1)!=0 || Pty.env(c"COLORTERM",c"truecolor",1)!=0 ||
+            Pty.env(c"TERM_PROGRAM",c"BoltTerm",1)!=0 ||
+            Pty.env(c"TERM_PROGRAM_VERSION",std.ffi.CStr.from_str(VERSION) ?? return false,1)!=0 ||
+            Pty.env(c"BOLTTERM_STATE",std.ffi.CStr.from_str(state) ?? return false,1)!=0 ||
+            Pty.env(c"BOLTTERM_USER_DOTDIR",std.ffi.CStr.from_str(original) ?? return false,1)!=0 ||
+            Pty.env(c"BOLTTERM_PROFILE",std.ffi.CStr.from_str(profile) ?? return false,1)!=0 ||
+            Pty.env(c"ZDOTDIR",std.ffi.CStr.from_str(root) ?? return false,1)!=0 { return false }
+    }
+    let _=Pty.unset(c"LINES")
+    let _=Pty.unset(c"COLUMNS")
+    true
+}
+
+priv fn open_shell(dir:str,profile:str,w:u64,h:u64) -> Option<Shell> needs { Pty } {
+    let arg=if profile=="personal" { "-il" } else { "-i" }
+    provide { std.mem.Arena } { spawn(dir,[arg],w,h) }
+}
+
+priv fn probe(dir:str,profile:str) -> u8 needs { Pty,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    let start=std.sys.Clock.now()
+    let sh=open_shell(dir,profile,100,28) ?? return 1
+    let buf:[u8;65536]=[0;65536]
+    let data=std.bytes.Bytes.new()
+    let success=false
+    let poll=Watch {fd:sh.fd}
+    while !sh.eof && std.sys.Clock.now()-start<12000000000 && data.len()<1048576 {
+        let n=receive(mut sh,mut buf)
+        if n==0 { let _=Pty.poll(mut poll,1,100); continue }
+        data.push_bytes(buf[0..n])
+        if std.bytes.find(data.view_of(),0,data.len(),"\x1b]133;A\x07")<data.len() {
+            success=true
+            break
+        }
+    }
+    let micros=(std.sys.Clock.now()-start)/1000
+    detach(mut sh)
+    if !success { std.sys.Stdio.eprintln("The shell did not reach its first prompt hook."); return 1 }
+    std.sys.Stdio.write_out("{\"profile\":\"$profile\",\"precmd_us\":$micros}\n")?
+    0
+}
