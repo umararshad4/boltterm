@@ -1,0 +1,116 @@
+namespace boltterm
+
+priv fn hit_tab(d:Desk,x:f64,y:f64) -> i64 {
+    if y>=TOP || x<84.0 { return -1 }
+    if x>=d.w-80.0 { return -4 }
+    if x>=d.w-125.0 { return -3 }
+    if x<90.0 { return -1 }
+    let advance=tab_width(d)
+    let k=((x-90.0)/advance).to_u64()
+    if k<tab_count(d) { return (first_tab(d)+k).to_i64() }
+    if x<90.0+tab_count(d).to_f64()*advance+31.0 { return -2 }
+    -1
+}
+priv fn within(v:f64,cell:f64,n:u64) -> u64 {
+    if v<0.0 { return 0 }
+    std.num.min((v/cell).to_u64(),n-1)
+}
+priv fn scroll_input(mut p:Pane,delta:f64,precise:bool,m:Metrics,point:Point,override:bool) needs { Pty } {
+    p.scrolled+=if precise { delta/m.ch } else { delta*3.0 }
+    let n=std.num.clamp(p.scrolled,-120.0,120.0).to_i64()
+    if n==0 { return }
+    p.scrolled-=n.to_f64()
+    if !override && (p.s.alt || p.s.mouse!=0) {
+        let button=if n>0 { 64u64 } else { 65u64 }
+        let seq=if p.s.mouse!=0 && p.s.sgr_mouse { mouse_packet(button,point.x.to_u64(),point.y.to_u64(),false) }
+            else { key_bytes(if n>0 { 126 } else { 125 },0,"","",p.s.cursor_keys) }
+        let repeat=if n>0 { n.to_u64() } else { (-n).to_u64() }
+        for _ in 0..std.num.min(16,repeat) { send(mut p.shell,seq) }
+    } else { scroll(mut p,n) }
+}
+
+priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
+    let point=Mac.location(ev)
+    let x=point.x; let y=d.h-point.y
+    let flags=Mac.mods(ev)
+    let t=d.active
+    let hover=hit_tab(d,x,y)
+    if kind==5 {
+        if hover!=d.hover { d.hover=hover; d.chrome=true }
+        if d.tabs[t].panes[d.tabs[t].focus].s.mouse!=1003 { return true }
+    }
+    if kind==2 {
+        d.dragging=false
+        if d.dividing { d.dividing=false; return true }
+    }
+    if kind==1 && y<TOP {
+        if x<84.0 { return false }
+        if hover>=0 {
+            let tab=hover.to_u64()
+            let right=90.0+(tab-first_tab(d)+1).to_f64()*tab_width(d)
+            if x>=right-31.0 {
+                let k=d.tabs[tab].focus
+                request_close(mut d,tab,k)
+            } else { activate_tab(mut d,tab) }
+        } else if hover== -2 || hover== -3 {
+            let profile=d.profile.clone()
+            add_shell(mut d,profile,hover== -3,flags&SHIFT!=0,m)
+        } else if hover== -4 { d.mode=2; d.query=""; d.choice=0; d.chrome=true }
+        else { Mac.drag(ui.win,ev) }
+        return true
+    }
+    if d.tabs[t].panes.len()==2 {
+        let stacked=d.tabs[t].stacked
+        let area=d.tabs[t].panes[1].rect
+        let a=if stacked { y-area.y+6.0 } else { x-area.x+10.0 }
+        if kind==1 && a>= -5.0 && a<=5.0 { d.dividing=true; return true }
+        if kind==6 && d.dividing {
+            let frac=if stacked { (y-TOP)/(d.h-TOP-FOOT-6.0) } else { (x-PAD)/(d.w-2.0*PAD) }
+            d.tabs[t].split=std.num.clamp(frac,0.2,0.8); d.layout=true
+            return true
+        }
+        if kind==1 || kind==22 { refocus(mut d,if a>=0.0 { 1 } else { 0 }) }
+    }
+    let k=d.tabs[t].focus
+    let area=d.tabs[t].panes[k].rect
+    let w=d.tabs[t].panes[k].s.g.w; let h=d.tabs[t].panes[k].s.g.h
+    let col=within(x-area.x,m.cw,w); let row=within(y-area.y,m.ch,h)
+    if kind==22 {
+        scroll_input(mut d.tabs[t].panes[k],Mac.dy(ev),Mac.precise(ev)!=0,m,Point {x:col.to_f64(),y:row.to_f64()},flags&SHIFT!=0)
+        d.chrome=true
+        return true
+    }
+    let mouse=d.tabs[t].panes[k].s.mouse
+    if mouse!=0 && flags&SHIFT==0 && d.tabs[t].panes[k].s.sgr_mouse {
+        if kind==6 && mouse<1002 { return true }
+        let button=match kind { 3 | 4 => 2u64, 6 => 32u64, 5 => 35u64, _ => 0u64 }
+        send(mut d.tabs[t].panes[k].shell,mouse_packet(button,col,row,kind==2 || kind==4))
+        return true
+    }
+    if kind==1 || (kind==6 && d.dragging) {
+        let base=d.tabs[t].panes[k].s.g.lines.len()-h-d.tabs[t].panes[k].s.g.offset
+        let pos=(base+row)*w+col
+        if kind==1 {
+            let clicks=Mac.clicks(ev)
+            d.anchor=pos
+            d.dragging=true
+            let selection=if clicks>=2 { select_token(d.tabs[t].panes[k].s.g,pos,clicks>=3) } else { Selection {} }
+            d.tabs[t].panes[k].sel=selection
+        } else {
+            d.tabs[t].panes[k].sel=if pos>=d.anchor { Selection {anchor:d.anchor,end:pos+1} }
+                else { Selection {anchor:d.anchor+1,end:pos} }
+        }
+        d.tabs[t].panes[k].dirty=true
+        return true
+    }
+    if kind==3 && d.tabs[t].panes[k].sel.anchor!=d.tabs[t].panes[k].sel.end {
+        let p=d.tabs[t].panes[k]
+        copy_to_board(copy_range(p.s,p.sel))
+        return true
+    }
+    kind==2 || kind==5 || kind==6
+}
+test "pointer coordinates clamp outside of panes" {
+    assert within(-20.0,9.0,10)==0 && within(90.0,9.0,10)==9
+    assert within(18.0,9.0,10)==2
+}

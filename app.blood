@@ -81,6 +81,7 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
 
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }
     if kind==10 {
         if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==46 { Mac.minimise(w.win,w.app); return false }
         if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==3 && Mac.mods(ev)&CTRL!=0 { Mac.full(w.win,w.app); return false }
