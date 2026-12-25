@@ -93,7 +93,8 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
     if d.mode==2 {
-        if kind==10 { palette_key(w,mut d,m,ev); return false }
+        if kind==15 { return false }
+    if kind==10 { palette_key(w,mut d,m,ev); return false }
         if kind==1 {
             let p=Mac.location(ev)
             let y=d.h-p.y
@@ -107,6 +108,7 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std
         return false
     }
     if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }
+    if kind==15 { return false }
     if kind==10 {
         if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==46 { Mac.minimise(w.win,w.app); return false }
         if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==3 && Mac.mods(ev)&CTRL!=0 { Mac.full(w.win,w.app); return false }
@@ -227,7 +229,9 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
             let watcher=Watch {fd:tab.panes[tab.focus].shell.fd}
             if Pty.poll(mut watcher,1,1)>0 && !burst { continue }
         }
-        let wait=if changed || burst || now-last<10000000 { 0.0 } else if now-last<200000000 { 0.002 } else { 0.012 }
+        let wait=if changed || burst || now-last<10000000 { 0.0 }
+            else if arm(mut d,mode) { if d.flash!=0 || !d.retired.is_empty() { 0.05 } else { 0.4 } }
+            else { 0.008 }
         burst=false
         let raw=next_event(w,mode,wait)
         if raw!=0 {

@@ -7,6 +7,14 @@ namespace boltterm
 priv struct WindowSize { rows:u16, cols:u16, px:u16=0, py:u16=0 }
 
 priv extern service Pty {
+    @c_symbol("boltterm_readable") fn callback() -> std.ffi.CFn<fn(u64,u64,u64) -> ()>
+    fn current() -> u64 = "CFRunLoopGetCurrent"
+    fn wake(alloc:u64,fd:i32,owns:u8,cb:u64,context:u64) -> u64 = "CFFileDescriptorCreate"
+    fn source(alloc:u64,observer:u64,order:i64) -> u64 = "CFFileDescriptorCreateRunLoopSource"
+    fn add(loop_id:u64,source:u64,mode:u64) = "CFRunLoopAddSource"
+    fn enable(observer:u64,flags:u64) = "CFFileDescriptorEnableCallBacks"
+    fn invalidate(observer:u64) = "CFFileDescriptorInvalidate"
+    fn release(obj:u64) = "CFRelease"
     fn poll(mut item:Watch,count:u32,timeout:i32) -> i32 = "poll"
     fn fork(mut master:i32, name:u64, termios:u64, size:WindowSize) -> i32 = "forkpty"
     fn change(path:std.ffi.CStr) -> i32 = "chdir"
@@ -26,7 +34,7 @@ priv extern service Pty {
 }
 
 priv struct Shell {
-    fd:i32, pid:i32, queue:std.bytes.Bytes, sent:u64=0, eof:bool=false
+    fd:i32, pid:i32, queue:std.bytes.Bytes, sent:u64=0, eof:bool=false, observer:u64=0
 }
 
 priv fn spawn(dir:str,args:Vec<str>,cols:u64,rows:u64) -> Option<Shell> needs { Pty,std.mem.Arena } {
@@ -90,6 +98,11 @@ priv fn receive(mut sh:Shell,mut buf:[u8]) -> u64 needs { Pty } {
 }
 priv fn detach(mut sh:Shell) needs { Pty } {
     if sh.fd<0 { return }
+    if sh.observer!=0 {
+        Pty.invalidate(sh.observer)
+        Pty.release(sh.observer)
+        sh.observer=0
+    }
     let _=Pty.close(sh.fd)
     sh.fd= -1
     sh.eof=true

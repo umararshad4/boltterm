@@ -1,0 +1,30 @@
+namespace boltterm
+
+// Core Foundation invokes this one-shot observer on the AppKit thread.
+// A synthetic application event wakes nextEvent; it never contains input.
+@c_fn("boltterm_readable")
+pub fn readable(_fd:u64,_reason:u64,_context:u64) {
+    provide { Mac } {
+        let ev=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,0,0,0)
+        Mac.post(Mac.shared(Mac.application()),ev,0)
+    }
+}
+priv fn arm(mut d:Desk,mode:Obj) -> bool needs { Pty } {
+    let ok=true
+    for t in mut d.tabs {
+        for p in mut t.panes {
+            if p.shell.observer==0 {
+                let descriptor=Pty.wake(0,p.shell.fd,0,Pty.callback().raw(),0)
+                if descriptor==0 { ok=false; continue }
+                let source=Pty.source(0,descriptor,0)
+                if source==0 { Pty.invalidate(descriptor); Pty.release(descriptor); ok=false; continue }
+                Pty.add(Pty.current(),source,mode.raw)
+                Pty.release(source)
+                p.shell.observer=descriptor
+            }
+            if !p.shell.queue.is_empty() || p.sync_start!=0 && p.dirty { ok=false }
+            Pty.enable(p.shell.observer,1)
+        }
+    }
+    ok
+}

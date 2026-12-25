@@ -14,6 +14,9 @@ priv struct Size { w:f64,h:f64 }
 priv struct Point { x:f64,y:f64 }
 
 priv extern service Mac {
+    @objc_class("NSEvent") fn events() -> Obj
+    @objc("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:") fn wake(o:Obj,t:u64,move p:Point,flags:u64,stamp:f64,w:i64,ctx:u64,kind:i16,a:i64,b:i64) -> Obj
+    @objc("postEvent:atStart:") fn post(o:Obj,ev:Obj,first:i8)
     @objc_class("NSAlert") fn alert() -> Obj
     @objc("setMessageText:") fn message(o:Obj,s:Obj)
     @objc("setInformativeText:") fn info(o:Obj,s:Obj)
