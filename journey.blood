@@ -48,6 +48,20 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Menu,Draw,Mac,Pty,std
     defer shutdown(mut d)
     if show_window { present(w) }
     if !await_prompt(w,mut d,mut sc,mut m,1,"") { return 4 }
+    // Measure through zsh echo, screen parsing and the actual Core Animation
+    // submission. The test window may be off-screen. This is not scanout.
+    let typed=""
+    let samples:Vec<u64>=[]
+    for i in 0..36u64 {
+        typed.push("x")
+        let began=std.sys.Clock.now()
+        press(w,mut d,m,7,0,"x")
+        if !await_prompt(w,mut d,mut sc,mut m,1,typed) { return 25 }
+        if i>=4 { samples.push(std.sys.Clock.now()-began) }
+    }
+    press(w,mut d,m,32,CTRL,"u")
+    samples.sort()
+    std.sys.Stdio.write_out("Synthetic key to frame submission (32 samples) · median ${(samples[15]+samples[16])/2000} µs · p95 ${samples[30]/1000} µs\n")?
     press(w,mut d,m,0,0,"print -r -- BoltTabExam")
     press(w,mut d,m,48,0,"\t")
     if !await_prompt(w,mut d,mut sc,mut m,1,"BoltTabExample.txt") { return 5 }
