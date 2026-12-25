@@ -94,7 +94,7 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std
     let kind=Mac.kind(ev)
     if d.mode==2 {
         if kind==15 { return false }
-    if kind==10 { palette_key(w,mut d,m,ev); return false }
+        if kind==10 { palette_key(w,mut d,m,ev); return false }
         if kind==1 {
             let p=Mac.location(ev)
             let y=d.h-p.y
@@ -218,7 +218,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
         if changed { last=now }
         // A temporarily empty pipe does not mean the producer has finished.
         // Coalesce visual frames while keeping parser replies independent.
-        if now>=next || d.layout || burst {
+        if now>=next || d.layout || d.chrome || burst {
             paint(w,mut d,mut sc,mut m,now)
             next=now+8000000
         }
@@ -237,7 +237,8 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Pty,Mac,Draw,st
         if raw!=0 {
             let event=Obj {raw:raw}
             burst=handle(w,mut d,event,m)
-            if burst { last=now }
+            if burst || Mac.kind(event)==10 || Mac.kind(event)==6 || Mac.kind(event)==22 { last=now }
+            if Mac.kind(event)==1 || Mac.kind(event)==2 || Mac.kind(event)==10 { next=0 }
             Mac.update(w.app)
             if Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && now-start>1000000000 { break }
         }
