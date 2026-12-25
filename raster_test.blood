@@ -1,0 +1,45 @@
+namespace boltterm
+
+priv extern service RasterCheck {
+    fn equal(a:u64,b:u64) -> u8 = "CFEqual"
+}
+
+test "the compact viewport and concurrent frame produce identical Core Graphics pixels" {
+    provide { RasterCheck,Mac,Draw } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let parent=Mac.make(Mac.layers())
+        defer Mac.release(parent)
+        let m=metrics(14.0,2.0)
+        defer release_metrics(m)
+        let source=screen(76,8,19)
+        for i in 0..53u64 {
+            feed(mut source,"\x1b[38;2;110;182;225m$i\x1b[0m  build · café \x1b[4moutput\x1b[0m\r\n")
+        }
+        feed(mut source,"\x1b[1mBuilding\x1b[0m   界 e\u{301}  λ  👩‍💻\r\n")
+        feed(mut source,"\x1b[8mconcealed\x1b[0m  \x1b[7mreverse\x1b[0m   marker")
+        let snapshot=frame_copy(source)
+        let view=surface()
+        transaction()
+        layout(mut view,parent,m,2.0,300.0,0.0,76,8)
+        defer clear_surface(mut view)
+        render(mut view,source,m,1,Selection {},true)
+        let reference:Vec<u64>=[]
+        defer { for item in reference { Draw.free(item) } }
+        for y in 0..8u64 {
+            let ctx=view.rows[y].surface.context
+            assert ctx!=0
+            reference.push(Draw.data(0,Draw.pixels(ctx),(Draw.stride(ctx)*Draw.height(ctx)).to_i64()))
+        }
+        render(mut view,snapshot,m,2,Selection {},true)
+        finish_frame()
+        assert view.redraws==16
+        for y in 0..8u64 {
+            let ctx=view.rows[y].surface.context
+            let sample=Draw.data(0,Draw.pixels(ctx),(Draw.stride(ctx)*Draw.height(ctx)).to_i64())
+            assert sample!=0 && reference[y]!=0
+            defer Draw.free(sample)
+            assert RasterCheck.equal(sample,reference[y])!=0
+        }
+    }
+}
