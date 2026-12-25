@@ -43,8 +43,12 @@ priv fn height_in(h:f64,ch:f64) -> u64 {
 priv fn spawn_pane(mut d:Desk,split:bool,stacked:bool,profile:str,cmd:Vec<str>,cols:u64,rows:u64) -> bool needs { Pty,std.sys.Fs } {
     if (split && (d.tabs.is_empty() || d.tabs[d.active].panes.len()>1)) || (!split && d.tabs.len()>=24) { return false }
     if !shell_env(profile,d.paths) { return false }
-    let sh=if cmd.is_empty() { open_shell(d.dir,profile,cols,rows) ?? return false }
-        else { provide { std.mem.Arena } { spawn_program(d.dir,cmd[0],cmd.slice(1,cmd.len()),cols,rows) ?? return false } }
+    let cwd=if d.tabs.is_empty() { d.dir.clone() } else {
+        let tab=d.tabs[d.active]
+        working_dir(tab.panes[tab.focus].shell.pid) ?? d.dir.clone()
+    }
+    let sh=if cmd.is_empty() { open_shell(cwd,profile,cols,rows) ?? return false }
+        else { provide { std.mem.Arena } { spawn_program(cwd,cmd[0],cmd.slice(1,cmd.len()),cols,rows) ?? return false } }
     let pane=Pane { shell:move sh,s:screen(cols,rows,10000),id:d.next_id,profile:profile.clone() }
     d.next_id+=1
     if d.tabs.is_empty() && d.show_greeting && cmd.is_empty() {

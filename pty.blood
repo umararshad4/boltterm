@@ -18,6 +18,7 @@ priv extern service Pty {
     fn write(fd:i32,@ptr bytes:[u8],count:u64) -> i64 fails { std.os.Errno } = "write"
     fn close(fd:i32) -> i32 = "close"
     fn wait(pid:i32,mut status:i32,flags:i32) -> i32 = "waitpid"
+    fn info(pid:i32,flavor:i32,arg:u64,@ptr mut data:[u8],len:i32) -> i32 = "proc_pidinfo"
     fn group(fd:i32) -> i32 = "tcgetpgrp"
     fn kill(pid:i32,sig:i32) -> i32 = "kill"
     fn env(key:std.ffi.CStr,value:std.ffi.CStr,overwrite:i32) -> i32 = "setenv"
@@ -117,3 +118,16 @@ test "zsh owns a real TTY and sees the new dimensions" {
 @repr(C)
 @derive(Copy)
 priv struct Watch { fd:i32, events:i16=1, returned:i16=0 }
+
+// PROC_PIDVNODEPATHINFO is two vnode_info_path records, each ending in
+// a MAXPATHLEN byte path. OSC 7 is display-only, even over SSH.
+priv fn working_dir(pid:i32) -> Option<str> needs { Pty } {
+    let data:[u8;4096]=[0;4096]
+    let n=Pty.info(pid,9,0,mut data,4096)
+    if n<2048 || n>4096 { return .None }
+    let limit=n.to_u64()/2
+    let start=limit-1024
+    let end=std.bytes.find_byte(data,start,limit,0)
+    if end>=limit || data[start]!=47 { return .None }
+    .Some(std.text.from_utf8_slice(data[start..end]) ?? return .None)
+}

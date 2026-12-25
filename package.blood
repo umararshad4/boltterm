@@ -84,6 +84,7 @@ Package {
         "nextEventMatchingMask:untilDate:inMode:dequeue:",
         "performWindowDragWithEvent:",
         "poll",
+        "proc_pidinfo",
         "read",
         "release",
         "removeFromSuperlayer",
