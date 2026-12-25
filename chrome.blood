@@ -92,13 +92,14 @@ priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
         }
         let tab=d.tabs[i]
         let pane=tab.panes[tab.focus]
-        let name=shorten(title_for(pane,d.paths.home),((step-59.0)/8.0).to_u64())
+        let name=shorten(title_for(pane,d.paths.home),((step-59.0)/9.0).to_u64())
         let icon=if tab.panes.len()>1 { "◫" } else { "›_" }
         ui_label(c,icon,x+11.0,21.0,13.0,if current { ACCENT } else { MUTED },true)
         ui_label(c,name,x+33.0,21.0,12.5,if current { BRIGHT } else { MUTED },current)
         if current || over { ui_label(c,"×",x+step-24.0,20.0,14.0,MUTED,false) }
     }
     let plus=90.0+count.to_f64()*step
+    if d.hover== -2 { pill(c,plus+2.0,12.0,26.0,27.0,6.0,0x303747) }
     ui_label(c,"+",plus+8.0,19.0,18.0,MUTED,false)
     if d.mode==1 {
         let p=if d.query.is_empty() { "Find in scrollback" } else { shorten(d.query,23) }

@@ -83,6 +83,17 @@ priv extern service Mac {
     @objc("colorWithSRGBRed:green:blue:alpha:") fn color(c:Obj,r:f64,g:f64,b:f64,a:f64) -> Obj
     @objc("setCornerRadius:") fn rounded(o:Obj,r:f64)
     @objc("setMasksToBounds:") fn clip(o:Obj,value:i8)
+    @objc_class("NSWorkspace") fn workspaces() -> Obj
+    @objc("sharedWorkspace") fn shared_workspace(o:Obj) -> Obj
+    @objc("accessibilityDisplayShouldReduceMotion") fn reduced(o:Obj) -> i8
+    @objc_class("CABasicAnimation") fn animations() -> Obj
+    @objc("animationWithKeyPath:") fn animation(c:Obj,key:Obj) -> Obj
+    @objc("setDuration:") fn duration(o:Obj,t:f64)
+    @objc_class("NSNumber") fn numbers() -> Obj
+    @objc("numberWithDouble:") fn decimal(c:Obj,value:f64) -> Obj
+    @objc("setFromValue:") fn start(o:Obj,v:Obj)
+    @objc("setToValue:") fn stop(o:Obj,v:Obj)
+    @objc("addAnimation:forKey:") fn animate(o:Obj,a:Obj,k:Obj)
     @objc_class("CALayer") fn layers() -> Obj
     @objc("addSublayer:") fn add(o:Obj,v:Obj)
     @objc("removeFromSuperlayer") fn remove(o:Obj)
@@ -157,4 +168,13 @@ priv fn transaction() needs { Mac } {
 priv fn finish_frame() needs { Mac } {
     Mac.commit(Mac.transaction())
     Mac.flush(Mac.transaction())
+}
+
+priv fn entrance(layer:Obj) needs { Mac } {
+    if Mac.reduced(Mac.shared_workspace(Mac.workspaces()))!=0 { return }
+    let anim=Mac.animation(Mac.animations(),ns("opacity"))
+    Mac.duration(anim,0.10)
+    Mac.start(anim,Mac.decimal(Mac.numbers(),0.3))
+    Mac.stop(anim,Mac.decimal(Mac.numbers(),1.0))
+    Mac.animate(layer,anim,ns("appear"))
 }

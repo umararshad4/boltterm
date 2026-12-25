@@ -48,6 +48,7 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
         let c=canvas(root,rect,d.scale)
         Mac.rounded(c.layer,13.0)
         Mac.clip(c.layer,1)
+        entrance(c.layer)
         sc.popup=.Some(c)
     }
     let c=sc.popup ?? return
