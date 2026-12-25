@@ -66,6 +66,38 @@ priv fn control_byte(mut s:Screen,b:u8) {
         _ => {},
     }
 }
+// Scan numeric parameters in local registers. Private markers, colon
+// subparameters and split reads continue through the general CSI parser.
+@inline(always)
+@overflow(wrap)
+priv fn scan_params(mut s:Screen,bytes:[u8],start:u64) -> u64 {
+    let i=start
+    let arg:u32=0
+    let n:u64=0
+    while i<bytes.len() {
+        let b=bytes[i]
+        if b>=48 && b<=57 {
+            arg=std.num.min(1000000u32,arg*10+(b-48).to_u32())
+        } else if b==59 && n<31 {
+            s.args[n]=arg
+            n+=1
+            arg=0
+        } else {
+            s.args[n]=arg
+            s.last=n
+            if b==109 {
+                sgr(mut s.g.style,s.args[0..n+1])
+                s.state=0
+            } else { csi_byte(mut s,b) }
+            return i+1
+        }
+        i+=1
+    }
+    s.args[n]=arg
+    s.last=n
+    i
+}
+
 priv fn feed(mut s:Screen,bytes:[u8]) {
     let i:u64=0
     while i<bytes.len() {
@@ -93,6 +125,11 @@ priv fn feed(mut s:Screen,bytes:[u8]) {
                     continue
                 }
                 glyph(mut s,if s.lineart { graphics(b) } else { b.to_u32() })
+            } else if b==27 && i+1<bytes.len() && bytes[i+1]==91 {
+                s.join=false
+                start_csi(mut s)
+                i=scan_params(mut s,bytes,i+2)
+                continue
             } else if b<32 { control_byte(mut s,b) }
             else if b>=194 && b<=244 {
                 s.want=if b<224 { 2 } else if b<240 { 3 } else { 4 }
@@ -161,6 +198,25 @@ test "bytewise malformed input and resize storms stay in bounds" {
             assert row.used<=s.g.w
             if row.text.is_empty() { assert row.used==0 || row.cells.len()==s.g.w }
             else { assert row.text.len()==row.used }
+        }
+    }
+}
+
+test "numeric CSI resumes across arbitrary splits, unusual fields and cancellations" {
+    let seq:str="\x1b[1;38:2::40:70:186mC\x1b[;3mX\x1b[99999999999;1H\x1b[?25l\x1b[32\x18Y\x1b[6n"
+    let data:[u8]=seq
+    let reference=screen(40,4,7)
+    for b in data { feed(mut reference,[b]) }
+    for split in 0..data.len()+1 {
+        let s=screen(40,4,7)
+        feed(mut s,data[0..split])
+        feed(mut s,data[split..data.len()])
+        assert s.g.style==reference.g.style && s.cursor==reference.cursor && s.state==0
+        assert s.answer.to_str()?==reference.answer.to_str()?
+        for j in 0..4u64 {
+            let row=s.g.lines[j]; let expected=reference.g.lines[j]
+            assert row.used==expected.used
+            for i in 0..row.used { assert cell_at(row,i)==cell_at(expected,i) }
         }
     }
 }
