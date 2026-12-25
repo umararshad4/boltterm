@@ -1,0 +1,141 @@
+namespace boltterm
+
+priv struct Screen {
+    g:Grid, spare:Grid, history:u64, alt:bool=false, cursor:bool=true, cursor_keys:bool=false,
+    paste:bool=false, focus:bool=false, mouse:u32=0, sgr_mouse:bool=false, insert:bool=false,
+    origin:bool=false, synchronized:bool=false, shape:u32=5, lineart:bool=false,
+    title:str="", cwd:str="", exit_code:u64=0, prompt_count:u64=0,
+    answer:std.bytes.Bytes, suffixes:Vec<str>, ids:Map<str,u16>,
+    // Escape state and an incomplete scalar can survive any PTY read boundary.
+    state:u8=0, args:[u32;32]=[0;32], last:u64=0, prefix:u8=0, inter:u8=0,
+    osc:std.bytes.Bytes, too_long:bool=false, len:u64=0, want:u64=0, cp:u32=0,
+    join:bool=false, graphic:u32=32, generation:u64=1, bell:bool=false
+}
+priv fn screen(w:u64,h:u64,history:u64) -> Screen {
+    Screen {g:grid(w,h,history),spare:grid(w,h,0),history:history,
+        answer:std.bytes.Bytes.new(),osc:std.bytes.Bytes.new(),suffixes:[""],ids:Map.new()}
+}
+priv fn reply(mut s:Screen,text:str) {
+    if s.answer.len()<65536 { s.answer.push_str(text) }
+}
+priv fn switch_buffer(mut s:Screen,on:bool,clear:bool) {
+    if s.alt==on { return }
+    std.mem.swap(mut s.g,mut s.spare)
+    s.alt=on
+    if on && clear { s.g=grid(s.g.w,s.g.h,0) }
+    s.generation+=1
+    s.origin=false
+    s.join=false
+}
+
+priv fn row_text(row:Row,suffixes:Vec<str>,start:u64,end:u64) -> str {
+    let out=std.text.with_capacity(std.num.min(row.used,end))
+    let stop=std.num.min(row.used,end)
+    let i=start
+    if i>0 && i<stop && row.cells[i].cp==0 { i-=1 }
+    while i<stop {
+        let cell=row.cells[i]
+        if cell.cp!=0 {
+            if cell.flags&HIDDEN!=0 { out.push(" ") }
+            else {
+                std.text.push_scalar(mut out,cell.cp)
+                if cell.suffix!=0 { out.push(suffixes[cell.suffix.to_u64()]) }
+            }
+        }
+        i+=1
+    }
+    out
+}
+priv fn append_mark(mut s:Screen,cp:u32) {
+    if !s.g.pending && s.g.x==0 { return }
+    let i=live(s.g,s.g.y)
+    let x=if s.g.pending { s.g.x } else { s.g.x-1 }
+    if x>=s.g.lines[i].used { return }
+    if s.g.lines[i].cells[x].cp==0 && x>0 { x-=1 }
+    let old=s.g.lines[i].cells[x]
+    let tail=s.suffixes[old.suffix.to_u64()].clone()
+    if tail.len()>96 { return }
+    std.text.push_scalar(mut tail,cp)
+    let id=s.ids.get(tail) ?? 0
+    if id==0 {
+        if s.suffixes.len()>=65535 { return }
+        id=s.suffixes.len().to_u16()
+        s.ids.insert(tail.clone(),id)
+        s.suffixes.push(move tail)
+    }
+    s.g.lines[i].cells[x].suffix=id
+    if old.flags&WIDE==0 && x+1<s.g.w && (cp==0xfe0f || (cp>=0x1f1e6 && cp<=0x1f1ff)) {
+        s.g.lines[i].cells[x].flags|=WIDE
+        s.g.lines[i].cells[x+1]=Cell { cp:0,fg:old.fg,bg:old.bg }
+        s.g.lines[i].used=std.num.max(x+2,s.g.lines[i].used)
+        s.g.x=std.num.min(s.g.w-1,x+2)
+        s.g.pending=x+2==s.g.w && s.g.wrap
+    }
+    touch(mut s.g,i)
+}
+priv fn glyph(mut s:Screen,cp:u32) {
+    let width:u64=1
+    if cp>=128 { width=std.text.char_width(std.text.Char(cp)) }
+    let flag=cp>=0x1f1e6 && cp<=0x1f1ff
+    let pair=flag && s.graphic>=0x1f1e6 && s.graphic<=0x1f1ff
+    if width==0 || s.join || pair || (cp>=0x1f3fb && cp<=0x1f3ff) {
+        append_mark(mut s,cp)
+        s.join=cp==0x200d
+        s.graphic=if pair { 0 } else { cp }
+        return
+    }
+    if s.insert { shift_chars(mut s.g,width,true) }
+    put(mut s.g,cp,width)
+    s.graphic=cp
+}
+
+// In the common case a chunk is almost entirely plain ASCII. Move runs
+// into a row with one lookup and one damage stamp instead of one per byte.
+priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
+    if g.pending { newline(mut g) }
+    let i=live(g,g.y)
+    let x=g.x
+    let stop=start+std.num.min(data.len()-start,g.w-x)
+    let n=start
+    let cell=g.style
+    fill_to(mut g.lines[i],x)
+    cut_wide(mut g.lines[i],x)
+    while n<stop {
+        let b=data[n]
+        if b<32 || b>126 { break }
+        cell.cp=b.to_u32()
+        g.lines[i].cells[x+(n-start)]=cell
+        n+=1
+    }
+    let after=x+(n-start)
+    if after<g.lines[i].used && g.lines[i].cells[after].cp==0 { g.lines[i].cells[after]=Cell {} }
+    g.lines[i].used=std.num.max(g.lines[i].used,after)
+    g.pending=after==g.w && g.wrap
+    g.x=std.num.min(g.w-1,after)
+    touch(mut g,i)
+    n
+}
+priv fn graphics(b:u8) -> u32 {
+    match b {
+        106 => 0x2518,107 => 0x2510,108 => 0x250c,109 => 0x2514,
+        110 => 0x253c,113 => 0x2500,116 => 0x251c,117 => 0x2524,
+        118 => 0x2534,119 => 0x252c,120 => 0x2502,97 => 0x2592,
+        96 => 0x25c6,102 => 0xb0,103 => 0xb1,_ => b.to_u32(),
+    }
+}
+test "row text preserves combining marks, ZWJ, flags and hidden text" {
+    let s=screen(32,3,3)
+    for cp in [101u32,0x301,0x1f469,0x200d,0x1f4bb,0x1f1f5,0x1f1f0] { glyph(mut s,cp) }
+    assert row_text(s.g.lines[0],s.suffixes,0,30)=="é👩‍💻🇵🇰"
+    s.g.style.flags=HIDDEN
+    glyph(mut s,97)
+    assert row_text(s.g.lines[0],s.suffixes,0,30).ends_with(" ")
+}
+test "alternate screen cannot pollute saved history" {
+    let s=screen(4,2,12)
+    let _=ascii(mut s.g,"text",0)
+    switch_buffer(mut s,true,true)
+    for _ in 0..22 { down(mut s.g) }
+    switch_buffer(mut s,false,true)
+    assert s.g.lines.len()==2 && s.g.lines[0].cells[0].cp==116
+}
