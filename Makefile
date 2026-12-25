@@ -23,4 +23,4 @@ install: package
 report:
 	@mkdir -p build
 	cd bench/report && $(BLOOD) test --release && $(BLOOD) build --release -o ../../build/report
-	build/report bench/trials.csv
+	build/report bench/output-a.csv bench/output-b.csv
