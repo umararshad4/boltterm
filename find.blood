@@ -1,0 +1,105 @@
+namespace boltterm
+
+priv fn columns(text:str) -> u64 {
+    let i:u64=0
+    let sum:u64=0
+    while i<text.len() {
+        let end=std.text.next_grapheme(text,i)
+        sum+=std.text.grapheme_width(text[i..end])
+        i=end
+    }
+    sum
+}
+
+// Search displayed rows only. Never expose concealed text in the results.
+priv fn locate(s:Screen,query:str,from:u64,back:bool) -> Option<Selection> {
+    if query.is_empty() { return .None }
+    let q=std.text.ascii_lower_str(query)
+    let lines=s.g.lines.len()
+    let start=std.num.min(from/s.g.w,lines-1)
+    for offset in 0..lines+1 {
+        let y=if back { (start+lines-offset)%lines } else { (start+offset)%lines }
+        let row=s.g.lines[index(s.g,y)]
+        if row.used==0 { continue }
+        let text=row_text(row,s.suffixes,0,s.g.w)
+        let lower=std.text.ascii_lower_str(text)
+        let i:u64=0
+        let best:Option<Selection>=.None
+        while i<text.len() {
+            let at=std.bytes.find(lower,i,text.len(),q)
+            if at==text.len() { break }
+            let pos=y*s.g.w+columns(text[0..at])
+            let stop=pos+columns(q)
+            if offset!=0 || (back && pos<from) || (!back && pos>=from) {
+                best=.Some(Selection {anchor:pos,end:stop})
+                if !back { break }
+            }
+            i=at+q.len()
+        }
+        if best.is_some() { return best }
+    }
+    .None
+}
+priv fn find(mut d:Desk,back:bool,again:bool) {
+    let t=d.active; let k=d.tabs[t].focus
+    let p=d.tabs[t].panes[k]
+    let n=p.s.g.lines.len()
+    let height=p.s.g.h; let current=p.s.g.offset
+    let w=p.s.g.w
+    let cursor=if again && p.sel.anchor!=p.sel.end { if back { p.sel.anchor } else { p.sel.end } }
+        else if back { n*w } else { 0u64 }
+    let result=locate(p.s,d.query,cursor,back)
+    d.choice=0
+    if result is .Some(sel) {
+        d.tabs[t].panes[k].sel=sel
+        let distance=n-1-sel.anchor/w
+        if distance<current || distance>=current+height {
+            d.tabs[t].panes[k].s.g.offset=std.num.min(sub(distance,height/2),n-height)
+        }
+    } else {
+        d.tabs[t].panes[k].sel=Selection {}
+        if !d.query.is_empty() { d.choice=1 }
+    }
+    d.tabs[t].panes[k].dirty=true
+    d.chrome=true
+}
+priv fn prompt_jump(mut p:Pane,previous:bool) {
+    let last=p.s.g.lines.len()-p.s.g.h
+    let origin=last-p.s.g.offset
+    if previous {
+        let i=origin
+        while i>0 {
+            i-=1
+            if p.s.g.lines[index(p.s.g,i)].prompt { p.s.g.offset=last-i; break }
+        }
+    } else {
+        p.s.g.offset=0
+        for i in origin+1..last+1 {
+            if p.s.g.lines[index(p.s.g,i)].prompt { p.s.g.offset=last-i; break }
+        }
+    }
+    p.dirty=true
+}
+priv fn edit_query(mut d:Desk,code:u16,flags:u64,text:str) needs { Mac } {
+    if code==51 {
+        if !d.query.is_empty() { d.query=d.query[0..std.text.prev_grapheme(d.query,d.query.len())].clone() }
+    } else if code==9 && flags&CMD!=0 {
+        let query=clipboard_text()
+        d.query.push(query[0..query.floor_char_boundary(std.num.min(128,query.len()))])
+    } else if flags&(CTRL|CMD)==0 && !text.is_empty() && text.byte(0)>=32 && text.byte(0)!=127 {
+        d.query.push(text)
+    }
+    if d.query.len()>128 { d.query=d.query[0..d.query.floor_char_boundary(128)].clone() }
+    d.choice=0
+    d.chrome=true
+}
+test "find walks repeated matches, wraps, and accounts for wide glyphs" {
+    let s=screen(16,3,5)
+    feed(mut s,"界Hit hit\r\nplain")
+    let a=locate(s,"hit",0,false) ?? Selection {}
+    let b=locate(s,"HIT",a.end,false) ?? Selection {}
+    assert a.anchor==2 && b.anchor==6 && copy_range(s,b)=="hit"
+    assert (locate(s,"hit",b.end,false) ?? Selection {}).anchor==2
+    assert (locate(s,"hit",b.anchor,true) ?? Selection {}).anchor==2
+    assert locate(s,"ghost",0,true).is_none()
+}
