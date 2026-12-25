@@ -1,0 +1,8 @@
+namespace boltterm
+
+priv const VERSION:str="0.1.0"
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("BoltTerm $VERSION\n")?
+    0
+}

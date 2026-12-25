@@ -1,0 +1,8 @@
+.blood/
+.blood-db/
+.qa/
+build/
+dist/
+*.dSYM/
+.DS_Store
+*.local
