@@ -1,0 +1,131 @@
+namespace boltterm
+
+priv fn action_name(n:u64) -> str {
+    match n {
+        0=>"New tab",1=>"Split right",2=>"Split below",3=>"Find in scrollback",
+        4=>"Search command history",5=>"New tab · Personal",6=>"New tab · Oh My Zsh",
+        7=>"New tab · Fast",8=>"Switch pane",9=>"Jump to previous prompt",10=>"Jump to next prompt",
+        11=>"Clear screen and scrollback",12=>"Increase font size",13=>"Decrease font size",
+        14=>"Reset font size",15=>"Copy selection",16=>"Paste",17=>"Toggle full screen",
+        18=>"Close pane or tab",19=>"Quit BoltTerm", _=>"",
+    }
+}
+priv fn action_key(n:u64) -> str {
+    match n {
+        0=>"⌘ T",1=>"⌘ D",2=>"⇧ ⌘ D",3=>"⌘ F",4=>"⌃ R",5=>"⇧ ⌘ T",6=>"⌥ ⌘ T",
+        8=>"⌘ ]",9=>"⌘ ↑",10=>"⌘ ↓",11=>"⌘ K",12=>"⌘ +",13=>"⌘ −",14=>"⌘ 0",
+        15=>"⌘ C",16=>"⌘ V",17=>"⌃ ⌘ F",18=>"⌘ W",19=>"⌘ Q",_=>"",
+    }
+}
+priv fn choices(text:str) -> Vec<u64> {
+    let result:Vec<u64>=[]
+    let words=std.text.split_whitespace(std.text.ascii_lower_str(text))
+    for i in 0..20u64 {
+        let name=std.text.ascii_lower_str(action_name(i))
+        let hit=for word in words { if !name.contains(word) { break false } } else { true }
+        if hit { result.push(i) }
+    }
+    result
+}
+priv fn popup_rect(d:Desk) -> Rect {
+    let w=std.num.min(495.0,d.w-48.0)
+    let h=std.num.min(371.0,d.h-TOP-38.0)
+    Rect {x:std.f64.floor((d.w-w)/2.0),y:std.f64.floor((d.h-h)*0.55),w:w,h:h}
+}
+priv fn page_size(rect:Rect) -> u64 { std.num.max(1,((rect.h-91.0)/35.0).to_u64()) }
+
+priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
+    if d.mode!=2 {
+        if sc.popup is .Some(c) { dispose(c); sc.popup=.None }
+        return
+    }
+    let rect=popup_rect(d)
+    if sc.popup.is_none() {
+        let c=canvas(root,rect,d.scale)
+        Mac.rounded(c.layer,13.0)
+        Mac.clip(c.layer,1)
+        sc.popup=.Some(c)
+    }
+    let c=sc.popup ?? return
+    let h=rect.h; let w=rect.w
+    box(c,0.0,0.0,w,h,0x485363)
+    pill(c,1.0,1.0,w-2.0,h-2.0,12.0,0x1c212b)
+    box(c,1.0,h-53.0,w-2.0,1.0,0x303746)
+    ui_label(c,"ϟ",21.0,h-34.0,21.0,ACCENT,true)
+    let query=if d.query.is_empty() { "Type a command…" } else { shorten(d.query,38) }
+    ui_label(c,query,47.0,h-32.0,15.0,if d.query.is_empty() { MUTED } else { BRIGHT },false)
+    ui_label(c,"esc",w-43.0,h-30.0,11.0,MUTED,false)
+    let actions=choices(d.query)
+    let max=page_size(rect)
+    let first=sub(d.choice+1,max)
+    let last=std.num.min(first+max,actions.len())
+    for i in first..last {
+        let n=actions[i]
+        let y=h-94.0-(i-first).to_f64()*35.0
+        if i==d.choice {
+            pill(c,9.0,y,w-18.0,34.0,7.0,0x25443f)
+            pill(c,14.0,y+8.0,3.0,18.0,1.5,ACCENT)
+        }
+        ui_label(c,action_name(n),27.0,y+12.0,13.0,if i==d.choice { ACCENT } else { BRIGHT },i==d.choice)
+        ui_label(c,action_key(n),w-73.0,y+12.0,12.0,MUTED,false)
+    }
+    if actions.is_empty() { ui_label(c,"No matching commands",26.0,h-95.0,13.0,MUTED,false) }
+    ui_label(c,"↑ ↓   Navigate       ↵   Run",22.0,13.0,11.0,MUTED,false)
+    ui_label(c,"${actions.len()} actions",w-83.0,13.0,11.0,MUTED,false)
+    show(c)
+}
+priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs } {
+    let t=d.active; let k=d.tabs[t].focus
+    d.mode=0; d.query=""; d.choice=0; d.chrome=true
+    let profile=d.profile.clone()
+    match n {
+        0 | 1 | 2 => add_shell(mut d,profile,n!=0,n==2,m),
+        3 => { d.mode=1 },
+        4 => send_input(mut d.tabs[t].panes[k],"\x12"),
+        5 => add_shell(mut d,"personal",false,false,m),
+        6 => add_shell(mut d,"omz",false,false,m),
+        7 => add_shell(mut d,"fast",false,false,m),
+        8 => { if d.tabs[t].panes.len()==2 { refocus(mut d,1-k) } },
+        9 | 10 => prompt_jump(mut d.tabs[t].panes[k],n==9),
+        11 => { clear_history(mut d.tabs[t].panes[k].s.g); send_input(mut d.tabs[t].panes[k],"\x0c") },
+        12 | 13 | 14 => {
+            d.size=if n==14 { 14.0 } else { std.num.clamp(d.size+(if n==12 { 1.0 } else { -1.0 }),9.0,30.0) }
+            d.layout=true
+        },
+        15 => { let p=d.tabs[t].panes[k]; copy_to_board(copy_range(p.s,p.sel)) },
+        16 => paste(mut d.tabs[t].panes[k]),
+        17 => Mac.full(w.win,w.app),
+        18 => request_close(mut d,t,k),
+        19 => request_quit(mut d),
+        _=>{},
+    }
+}
+priv fn palette_key(w:Window,mut d:Desk,m:Metrics,ev:Obj) needs { Mac,Pty,std.sys.Fs } {
+    let code=Mac.key(ev)
+    let flags=Mac.mods(ev)
+    let list=choices(d.query)
+    if code==53 || (code==35 && flags&CMD!=0) { d.mode=0 }
+    else if code==36 || code==76 {
+        if list.len()>d.choice { let id=list[d.choice]; action(w,mut d,m,id) }
+    } else if (code==125 || code==126 || code==48) && !list.is_empty() {
+        d.choice=if code==126 { (d.choice+list.len()-1)%list.len() } else { (d.choice+1)%list.len() }
+    } else { edit_query(mut d,code,flags,to_text(Mac.chars(ev))) }
+    d.chrome=true
+}
+priv fn palette_click(w:Window,mut d:Desk,m:Metrics,x:f64,y:f64) needs { Mac,Pty,std.sys.Fs } {
+    let r=popup_rect(d)
+    let top=d.h-r.y-r.h
+    if x<r.x || x>r.x+r.w || y<top || y>=top+r.h { d.mode=0; d.chrome=true; return }
+    if y<top+59.0 { return }
+    let max=page_size(r)
+    let row=((y-top-59.0)/35.0).to_u64()
+    if row>=max { return }
+    let list=choices(d.query)
+    let n=row+sub(d.choice+1,max)
+    if n<list.len() { let id=list[n]; action(w,mut d,m,id) }
+}
+test "palette filters and never runs arbitrary shell text" {
+    let list=choices("zsh oh")
+    assert list.len()==1 && list[0]==6
+    assert choices("echo hello").is_empty()
+}

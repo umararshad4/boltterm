@@ -76,6 +76,8 @@ priv extern service Mac {
     @objc("performWindowDragWithEvent:") fn drag(o:Obj,event:Obj)
     @objc_class("NSColor") fn colors() -> Obj
     @objc("colorWithSRGBRed:green:blue:alpha:") fn color(c:Obj,r:f64,g:f64,b:f64,a:f64) -> Obj
+    @objc("setCornerRadius:") fn rounded(o:Obj,r:f64)
+    @objc("setMasksToBounds:") fn clip(o:Obj,value:i8)
     @objc_class("CALayer") fn layers() -> Obj
     @objc("addSublayer:") fn add(o:Obj,v:Obj)
     @objc("removeFromSuperlayer") fn remove(o:Obj)

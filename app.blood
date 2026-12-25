@@ -92,6 +92,20 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
 
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    if d.mode==2 {
+        if kind==10 { palette_key(w,mut d,m,ev); return false }
+        if kind==1 {
+            let p=Mac.location(ev)
+            let y=d.h-p.y
+            palette_click(w,mut d,m,p.x,y)
+            return false
+        }
+        if kind==6 || kind==22 { return false }
+    }
+    if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==35 {
+        d.mode=2; d.query=""; d.choice=0; d.chrome=true
+        return false
+    }
     if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }
     if kind==10 {
         if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==46 { Mac.minimise(w.win,w.app); return false }
@@ -136,7 +150,7 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
         render(mut sc.views[j],p.s,m,p.id,p.sel,focused && j==d.tabs[t].focus)
         scroll_bar(sc.bars[j],p)
     }
-    if d.chrome { paint_chrome(sc,d); d.chrome=false }
+    if d.chrome { paint_chrome(sc,d); overlay(mut sc,d,w.root); d.chrome=false }
     finish_frame()
 }
 
