@@ -91,22 +91,38 @@ priv fn glyph(mut s:Screen,cp:u32) {
 
 // In the common case a chunk is almost entirely plain ASCII. Move runs
 // into a row with one lookup and one damage stamp instead of one per byte.
+@inline(always)
+@overflow(wrap)
+priv fn write_ascii(mut cells:[Cell],x:u64,style:Cell,data:[u8],start:u64,stop:u64) -> u64 {
+    let i=start
+    let c=style
+    while i+16<=stop {
+        let v=std.simd.u8x16.load(data,i)
+        if !std.simd.u8x16.in_range(v,32,126).all() { break }
+        for j in 0..16u64 {
+            c.cp=data[i+j].to_u32()
+            cells[x+(i-start)+j]=c
+        }
+        i+=16
+    }
+    while i<stop {
+        let b=data[i]
+        if b<32 || b>126 { break }
+        c.cp=b.to_u32()
+        cells[x+(i-start)]=c
+        i+=1
+    }
+    i
+}
 priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
     if g.pending { newline(mut g) }
     let i=live(g,g.y)
     let x=g.x
     let stop=start+std.num.min(data.len()-start,g.w-x)
-    let n=start
     let cell=g.style
     fill_to(mut g.lines[i],x)
     cut_wide(mut g.lines[i],x)
-    while n<stop {
-        let b=data[n]
-        if b<32 || b>126 { break }
-        cell.cp=b.to_u32()
-        g.lines[i].cells[x+(n-start)]=cell
-        n+=1
-    }
+    let n=write_ascii(mut g.lines[i].cells.view_of_mut(),x,cell,data,start,stop)
     let after=x+(n-start)
     if after<g.lines[i].used && g.lines[i].cells[after].cp==0 { g.lines[i].cells[after]=Cell {} }
     g.lines[i].used=std.num.max(g.lines[i].used,after)
@@ -138,4 +154,16 @@ test "alternate screen cannot pollute saved history" {
     for _ in 0..22 { down(mut s.g) }
     switch_buffer(mut s,false,true)
     assert s.g.lines.len()==2 && s.g.lines[0].cells[0].cp==116
+}
+
+test "bulk ASCII stops before controls at every lane" {
+    for n in 1..70u64 {
+        let s=screen(96,3,0)
+        let text=""
+        for _ in 0..n { text.push("x") }
+        text.push("\r\nnext")
+        feed(mut s,text)
+        assert s.g.lines[0].used==n && s.g.y==1 && s.g.x==4
+        assert row_text(s.g.lines[1],s.suffixes,0,96)=="next"
+    }
 }
