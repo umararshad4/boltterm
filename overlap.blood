@@ -1,0 +1,23 @@
+namespace boltterm
+
+priv shareable extern service Intake {
+    fn read(fd:i32,@ptr mut buf:[u8],n:u64) -> i64 = "read"
+    fn poll(mut descriptor:Watch,count:u32,timeout:i32) -> i32 = "poll"
+    fn time(clock:i32) -> u64 = "clock_gettime_nsec_np"
+}
+
+// While the main thread is committing a busy frame, keep the tty writable.
+// Only this scoped task reads the fd until join. It owns its own byte storage
+// and never touches the terminal grid, Core Animation or AppKit.
+priv fn read_ahead(fd:i32) -> Vec<u8> needs { Intake } {
+    let block=std.bytes.Bytes.with_capacity(131072)
+    let scratch:[u8;8192]=[0;8192]
+    let deadline=Intake.time(8)+2000000
+    let watcher=Watch {fd:fd}
+    while block.len()<524288 && Intake.time(8)<deadline {
+        let n=Intake.read(fd,mut scratch,8192)
+        if n>0 { block.push_bytes(scratch[0..n.to_u64()]) }
+        else if n==0 || Intake.poll(mut watcher,1,1)<=0 { break }
+    }
+    std.bytes.Bytes.into_vec(move block)
+}

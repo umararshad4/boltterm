@@ -48,7 +48,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
     let root=if parent.ends_with("/Contents") { "$parent/Resources/shell" } else { "$parent/shell" }
     let original=std.sys.Env.var("ZDOTDIR") ?? ""
     let paths=Paths {root:move root,home:home.clone(),original:move original}
-    provide { Pty,Mac,Draw,Menu } {
+    provide { Pty,Mac,Draw,Menu,Intake,std.tasks.PoolTasks } {
         if !shell_env(profile,paths) { std.sys.Stdio.eprintln("Could not load a supported profile or state directory."); return 2 }
         if a.get_cloned(0)==.Some("--probe") { return probe(home,profile)? }
         let pool=Mac.make(Mac.pool())

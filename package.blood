@@ -83,6 +83,7 @@ Package {
         "class_addMethod",
         "clearContents",
         "clickCount",
+        "clock_gettime_nsec_np",
         "close",
         "colorWithSRGBRed:green:blue:alpha:",
         "commit",

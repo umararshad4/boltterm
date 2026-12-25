@@ -199,7 +199,7 @@ priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Cloc
     any
 }
 
-priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     let profile=d.profile.clone()
     let cols=if d.cols!=0 { d.cols } else { 124u64 }
     let rows=if d.rows!=0 { d.rows } else { 29u64 }
@@ -239,7 +239,21 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Menu,Pty,Mac,Dr
         // Coalesce visual frames while keeping parser replies independent.
         if now>=next || d.layout || d.chrome || (changed && now<echo_until) {
             if changed { echo_until=0 }
-            paint(w,mut d,mut sc,mut m,now)
+            let t=d.active
+            let k=d.tabs[t].focus
+            if !d.layout && d.tabs[t].panes[k].batch>=32768 {
+                let fd=d.tabs[t].panes[k].shell.fd
+                scope {
+                    let task=fork { read_ahead(fd) }
+                    paint(w,mut d,mut sc,mut m,now)
+                    let more=std.tasks.Task.join_ok(move task)
+                    if !more.is_empty() {
+                        let before=d.tabs[t].panes[k].s.prompt_count
+                        absorb(mut d.tabs[t].panes[k],more.view_of(),now)
+                        if d.tabs[t].panes[k].s.prompt_count!=before { d.chrome=true }
+                    }
+                }
+            } else { paint(w,mut d,mut sc,mut m,now) }
             next=now+8000000
         }
         if changed && now<events { continue }

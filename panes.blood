@@ -3,7 +3,7 @@ namespace boltterm
 priv struct Pane {
     shell:Shell, s:Screen, id:u64, profile:str, sel:Selection=Selection {},
     rect:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0}, scrolled:f64=0.0,
-    sync_start:u64=0, dirty:bool=true, last_output:u64=0
+    batch:u64=0,sync_start:u64=0, dirty:bool=true, last_output:u64=0
 }
 priv struct Tab { panes:Vec<Pane>,focus:u64=0,stacked:bool=false, split:f64=0.5 }
 priv struct Desk {
@@ -94,7 +94,6 @@ priv fn shutdown(mut d:Desk) needs { Pty } {
 priv fn drain_pane(mut p:Pane,mut buf:[u8],limit:u64) -> u64 needs { Pty,std.sys.Clock } {
     let bytes:u64=0
     let start=std.sys.Clock.now()
-    let scroll=p.s.g.scrolls
     flush(mut p.shell)
     loop {
         let n=receive(mut p.shell,mut buf)
@@ -107,25 +106,32 @@ priv fn drain_pane(mut p:Pane,mut buf:[u8],limit:u64) -> u64 needs { Pty,std.sys
             }
             break
         }
-        feed(mut p.s,buf[0..n])
+        absorb(mut p,buf[0..n],start)
         bytes+=n
-        if !p.s.answer.is_empty() {
-            send(mut p.shell,p.s.answer.view_of())
-            p.s.answer.clear()
-        }
         if bytes>=limit || std.sys.Clock.now()-start>3000000 { break }
     }
-    if bytes>0 {
-        p.dirty=true
-        p.last_output=start
-        if p.s.g.scrolls>scroll && p.s.g.lines.len()==p.s.g.cap {
-            let shift=(p.s.g.scrolls-scroll)*p.s.g.w
-            p.sel.anchor=sub(p.sel.anchor,shift); p.sel.end=sub(p.sel.end,shift)
-        }
-        if !p.s.synchronized { p.sync_start=0 }
-        else if p.sync_start==0 { p.sync_start=start }
-    }
+    p.batch=bytes
     bytes
+}
+priv fn absorb(mut p:Pane,data:[u8],now:u64) needs { Pty } {
+    let prior=p.s.g.scrolls
+    let headroom=p.s.g.cap-p.s.g.lines.len()
+    let generation=p.s.generation
+    feed(mut p.s,data)
+    if !p.s.answer.is_empty() {
+        send(mut p.shell,p.s.answer.view_of())
+        p.s.answer.clear()
+    }
+    p.dirty=true
+    p.last_output=now
+    if p.s.generation!=generation {
+        p.sel=Selection {}
+    } else if p.s.g.scrolls>prior+headroom {
+        let delta=(p.s.g.scrolls-prior-headroom)*p.s.g.w
+        p.sel.anchor=sub(p.sel.anchor,delta); p.sel.end=sub(p.sel.end,delta)
+    }
+    if !p.s.synchronized { p.sync_start=0 }
+    else if p.sync_start==0 { p.sync_start=now }
 }
 priv fn send_input(mut p:Pane,data:[u8]) needs { Pty } {
     p.sel=Selection {}
