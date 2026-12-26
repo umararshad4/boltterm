@@ -2,9 +2,13 @@ namespace boltterm
 
 // Time a complete request to a PTY child and return to the event loop
 // with a decoded redraw. No rendering, user history or desktop interaction.
-priv fn burst_bench() -> u8 needs { Pty,std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
+priv fn burst_bench() -> u8 needs { Pty,Intake,std.tasks.Tasks,std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
     let buf:[u8;65536]=[0;65536]
-    for size in [128u64,768,4096,12288] {
+    let pipe=std.sync.Channel.new<Packet>(65)
+    let spare=std.sync.Channel.new<Vec<u8>>(8)
+    defer std.sync.Channel.release(move pipe)
+    defer std.sync.Channel.release(move spare)
+    for size in [128u64,768,4096,12288,24576,65536] {
         let payload=std.text.with_capacity(size)
         for i in 0..size { payload.push_byte((65+i%26).to_u8()) }
         let script="stty raw -echo || exit 1; printf '\\007'; while read -k 1 -u 0 key; do printf '\\033[H%s\\007' '$payload'; done"
@@ -21,6 +25,21 @@ priv fn burst_bench() -> u8 needs { Pty,std.sys.Stdio,std.sys.Clock } fails { st
             while !p.s.bell {
                 if p.shell.eof || std.sys.Clock.now()-begin>2000000000 || Pty.poll(mut watch,1,1500)<=0 { return 2 }
                 received+=drain_pane(mut p,mut buf,true)
+                if p.batch>=16384 {
+                    let halt=std.sync.Atomic.new(0u64)
+                    let fd=p.shell.fd
+                    scope {
+                        let task=fork { pump(fd,pipe,spare,true,halt) }
+                        loop {
+                            let packet=pipe.recv() ?? break
+                            if packet.count==0 { break }
+                            received+=packet.count
+                            absorb(mut p,packet.bytes.view_of()[0..packet.count],begin)
+                            recycle(spare,move packet)
+                        }
+                        std.tasks.Task.join_ok(move task)
+                    }
+                }
             }
             let elapsed=std.sys.Clock.now()-begin
             if i>0 && received!=size+4 { return 3 }

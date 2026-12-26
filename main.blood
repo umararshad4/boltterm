@@ -9,15 +9,16 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
         provide { Pty,Intake } { return session_bench()? }
     }
     if a.get_cloned(0)==.Some("--burst-bench") {
-        provide { Pty } { return burst_bench()? }
+        provide { Pty,Intake,std.tasks.PoolTasks } { return burst_bench()? }
     }
     if a.get_cloned(0)==.Some("--resize-bench") { return resize_bench()? }
     if a.get_cloned(0)==.Some("--bench") { return decode_bench()? }
     if a.get_cloned(0)==.Some("--version") { std.sys.Stdio.write_out("BoltTerm $VERSION\n")?; return 0 }
-    if a.get_cloned(0)==.Some("--render-test") || a.get_cloned(0)==.Some("--frame-bench") {
+    if a.get_cloned(0)==.Some("--render-test") || a.get_cloned(0)==.Some("--frame-bench") || a.get_cloned(0)==.Some("--scroll-bench") {
         provide { Mac,Draw } {
             let pool=Mac.make(Mac.pool())
             defer Mac.drain(pool)
+            if a.get_cloned(0)==.Some("--scroll-bench") { return scroll_meter()? }
             if a.get_cloned(0)==.Some("--frame-bench") { return frame_bench()? }
             return render_test(a.contains("--show"))?
         }
@@ -49,7 +50,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
         else if arg=="-e" {
             if i==a.len() || !a[i].starts_with("/") { std.sys.Stdio.eprintln("-e requires an absolute executable path"); return 2 }
             command=a.slice(i,a.len()); break
-        } else if arg=="--help" { std.sys.Stdio.write_out("BoltTerm [--profile fast|personal|omz] [--quiet] [--grid COLSxROWS] [-e /absolute/program args...]\nBoltTerm --probe fast|personal|omz\nBoltTerm --bench | --session-bench | --burst-bench | --resize-bench | --frame-bench | --search-bench | --render-test | --version\n")?; return 0 }
+        } else if arg=="--help" { std.sys.Stdio.write_out("BoltTerm [--profile fast|personal|omz] [--quiet] [--grid COLSxROWS] [-e /absolute/program args...]\nBoltTerm --probe fast|personal|omz\nBoltTerm --bench | --session-bench | --scroll-bench | --burst-bench | --resize-bench | --frame-bench | --search-bench | --render-test | --version\n")?; return 0 }
         else if !arg.starts_with("-psn_") { return 2 }
     }
     let exe=std.sys.Process.self_path()?
