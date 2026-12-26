@@ -1,6 +1,7 @@
 namespace boltterm
 
 priv extern service RasterCheck {
+    @objc("frame") fn frame(layer:Obj) -> Rect
     fn equal(a:u64,b:u64) -> u8 = "CFEqual"
 }
 
@@ -151,5 +152,74 @@ test "long cached runs preserve pixels across scanline batch boundaries" {
         let regular=Draw.data(0,Draw.pixels(c.context),n)
         defer Draw.free(regular)
         assert RasterCheck.equal(cached,regular)!=0
+    }
+}
+
+test "fractional and whole scrolls preserve layer geometry across rebases and reversals" {
+    provide { RasterCheck,Mac,Draw } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let parent=Mac.make(Mac.layers())
+        defer Mac.release(parent)
+        let m=metrics(14.0,2.0)
+        defer release_metrics(m)
+        let s=screen(48,13,200)
+        let view=surface()
+        defer clear_surface(mut view)
+        transaction()
+        layout(mut view,parent,m,2.0,440.0,0.0,48,13)
+        for i in 0..300u64 { feed(mut s,"line $i\r\n") }
+        for delta in [0.25f64,1.0,4.75,-3.5,-0.25,15.0,-36.5,0.75,2.25,-8.25] {
+            for _ in 0..39u64 {
+                scroll_by(mut s.g,delta)
+                render(mut view,s,m,1,Selection {},true)
+                let holder=RasterCheck.frame(view.content)
+                for j in 0..s.g.h+1 {
+                    let slot=(view.head+j+s.g.h)%(s.g.h+1)
+                    let frame=RasterCheck.frame(view.rows[slot].surface.layer)
+                    assert holder.y+frame.y==(s.g.h-j).to_f64()*m.ch-view.shift
+                    if j>0 {
+                        let r=s.g.lines[visible(s.g,j-1)]
+                        assert view.rows[slot].rev==r.rev
+                    }
+                }
+            }
+        }
+        finish_frame()
+    }
+}
+
+test "sparse atlas updates retain exact pixels and reject complex neighbors across font sizes" {
+    provide { RasterCheck,Mac,Draw } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let parent=Mac.make(Mac.layers())
+        defer Mac.release(parent)
+        for pt in 9..31u64 {
+            let m=metrics(pt.to_f64(),2.0)
+            defer release_metrics(m)
+            let s=screen(120,2,0)
+            let view=surface()
+            defer clear_surface(mut view)
+            transaction()
+            layout(mut view,parent,m,2.0,200.0,0.0,120,2)
+            feed(mut s,"\x1b[?25lworker 9876 hit rate 70.5% seen abcdefghijklmnopqrstuvwxyz")
+            render(mut view,s,m,1,Selection {},false)
+            let id:u64=1
+            for edit in ["\x1b[1;9H 40\x1b[1;22H12.2", "\x1b[1;1HWorker\x1b[1;28HDone", "\x1b[1;6H界\x1b[1;8H!", "\x1b[1;10HIn&", "\x1b[1;70H12345\x1b[1;120H.", "\x1b[1;120H0"] {
+                feed(mut s,edit)
+                render(mut view,s,m,id,Selection {},false)
+                let ctx=view.rows[0].surface.context
+                let n=(Draw.stride(ctx)*Draw.height(ctx)).to_i64()
+                let cached=Draw.data(0,Draw.pixels(ctx),n)
+                defer Draw.free(cached)
+                id+=1
+                render(mut view,s,m,id,Selection {},false)
+                let forced=Draw.data(0,Draw.pixels(ctx),n)
+                defer Draw.free(forced)
+                assert RasterCheck.equal(cached,forced)!=0
+            }
+            finish_frame()
+        }
     }
 }

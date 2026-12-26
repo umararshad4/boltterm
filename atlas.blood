@@ -80,7 +80,7 @@ priv fn copy_ink(src:[u8],mut dst:[u8],pos:u64,off:u64,n:u64) {
 
 priv fn stamp_ascii(c:Canvas,m:Metrics,row:Row,first:u64,last:u64) -> bool needs { Draw } {
     let a=m.atlas
-    if a.pixels.is_empty() || last-first<8 || last-first>256 { return false }
+    if a.pixels.is_empty() || last<=first || last-first>256 { return false }
     let dst=Draw.pixels(c.context)
     let stride=Draw.stride(c.context)
     if dst==0 || Draw.height(c.context)!=a.height || last*a.cell>Draw.width(c.context)*4 || last*a.cell>stride { return false }

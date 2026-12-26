@@ -38,7 +38,7 @@ priv struct Surface {
     shapes:Vec<Shaped>,
     rows:Vec<Paint>, snapshots:Vec<Vec<Cell>>,generation:u64=0,identity:u64=0,redraws:u64=0,
     clip:Obj=Obj {raw:0},content:Obj=Obj {raw:0},scale:f64=1.0,shift:f64=0.0,
-    head:u64=0,scrolls:u64=0,offset:u64=0
+    head:u64=0,scrolls:u64=0,offset:u64=0,bias:i64=0
 }
 priv fn surface() -> Surface { Surface {rows:[],snapshots:[],shapes:Vec.filled(256,Shaped {})} }
 priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
@@ -49,7 +49,7 @@ priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
     if view.clip.raw!=0 { Mac.remove(view.clip) }
     view.clip=Obj {raw:0}
     view.content=Obj {raw:0}
-    view.head=0; view.shift=0.0
+    view.head=0; view.shift=0.0; view.bias=0
     view.generation=0
 }
 priv fn layout(mut view:Surface,root:Obj,m:Metrics,scale:f64,height:f64,left:f64,cols:u64,rows:u64) needs { Draw,Mac } {
@@ -162,7 +162,7 @@ priv fn paint_span(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>
             shaped(mut shapes,c,m.faces[face_id].raw,first,tails,x,m.base,fg)
         } else if count>0 {
             if face_id==0 && fg==INK && bg==PAPER && flags==0 && left==0 && right==width &&
-                stamp_ascii(c,m,row,start,i) { continue }
+                i-start>=8 && stamp_ascii(c,m,row,start,i) { continue }
             tint(c,fg)
             Draw.position(c.context,0.0,0.0)
             Draw.draw(m.faces[face_id].raw,codes,points,count,c.context)
@@ -177,6 +177,35 @@ priv fn paint_span(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>
         } else if shape==3 || shape==4 { box(c,x,1.0,m.cw,2.0,ACCENT) }
         else { box(c,x,1.0,2.0,m.ch-2.0,ACCENT) }
     }
+}
+
+// When only ordinary, cell-confined glyphs changed, the atlas replaces
+// every affected ink scanline directly. Preserve any overhanging neighbor,
+// selection or caret by using the clipped Core Text path in those cases.
+@inline(never)
+priv fn stamp_edits(c:Canvas,m:Metrics,row:Row,previous:Vec<Cell>,dirt:Damage,old:Paint,a:u64,b:u64,stamp:u64) -> bool needs { Draw,Mac } {
+    if c.context==0 || row.used!=previous.len() || m.atlas.pixels.is_empty() ||
+        old.from!=a || old.to!=b || old.caret!=stamp { return false }
+    for k in 0..dirt.count {
+        let span=dirt.areas[k]
+        if span.hi>row.used || span.hi-span.lo>256 { return false }
+        let left=sub(span.lo,2); let right=std.num.min(row.used,span.hi+2)
+        if (a<b && a<right && b>left) || (stamp/8>=left && stamp/8<right) { return false }
+        for x in left..right {
+            let before=previous[x]
+            let after=cell_at(row,x)
+            if before.flags!=0 || after.flags!=0 || before.suffix!=0 || after.suffix!=0 ||
+                before.cp>=128 || after.cp>=128 || !m.atlas.safe[before.cp.to_u64()] ||
+                !m.atlas.safe[after.cp.to_u64()] { return false }
+            if x>=span.lo && x<span.hi && (before.fg!=INK || before.bg!=PAPER ||
+                after.fg!=INK || after.bg!=PAPER) { return false }
+        }
+    }
+    for k in 0..dirt.count {
+        if !stamp_ascii(c,m,row,dirt.areas[k].lo,dirt.areas[k].hi) { return false }
+    }
+    publish_row(c)
+    true
 }
 
 priv fn paint_damage(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b:u64,x:u64,shape:u32,dirt:Damage) needs { Mac,Draw } {
@@ -210,21 +239,32 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
     let width=m.cw*s.g.w.to_f64()
     let height=m.ch*s.g.h.to_f64()
     let shift=std.f64.round(s.g.fraction*m.ch*view.scale)/view.scale
-    if view.shift!=shift {
-        Mac.frame(view.content,Rect {x:0.0,y: -shift,w:width,h:height})
-        view.shift=shift
-    }
-    // Rotate the cached surfaces by the number of rows actually traversed.
-    // A frame that skips a full viewport can overwrite them in place.
+    // Move the row container once, then recycle only the layers that crossed
+    // a viewport boundary. Periodically rebase the local coordinates.
+    let prior=view.bias
     if !force && s.g.scrolls>=view.scrolls {
         let delta=(s.g.scrolls-view.scrolls).to_i64()+view.offset.to_i64()-s.g.offset.to_i64()
         if delta!=0 && delta<count.to_i64() && delta> -count.to_i64() {
             view.head=(view.head+(delta+count.to_i64()).to_u64())%count
-            for j in 0..count {
+            view.bias+=delta
+            let start=if delta>0 { count-delta.to_u64() } else { 0u64 }
+            let stop=if delta>0 { count } else { (-delta).to_u64() }
+            if view.bias>=count.to_i64() || view.bias<= -count.to_i64() {
+                view.bias=0
+                start=0
+                stop=count
+            }
+            for j in start..stop {
                 let slot=(view.head+j+count-1)%count
-                Mac.frame(view.rows[slot].surface.layer,Rect {x:0.0,y:height-j.to_f64()*m.ch,w:width,h:m.ch})
+                let y=height-(j.to_i64()+view.bias).to_f64()*m.ch
+                Mac.frame(view.rows[slot].surface.layer,Rect {x:0.0,y:y,w:width,h:m.ch})
             }
         }
+    }
+    if prior!=view.bias || view.shift!=shift {
+        let y=view.bias.to_f64()*m.ch-shift
+        Mac.frame(view.content,Rect {x:0.0,y:y,w:width,h:height})
+        view.shift=shift
     }
     view.scrolls=s.g.scrolls; view.offset=s.g.offset
     let first=if shift>0.0 && origin>0 { 0u64 } else { 1u64 }
@@ -250,6 +290,7 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
                 continue
             }
         }
+        let stamped=!dirt.full && stamp_edits(old.surface,m,s.g.lines[i],view.snapshots[y],dirt,old,a,b,stamp)
         if !dirt.full && view.snapshots[y].len()==used {
             for k in 0..dirt.count {
                 let area=dirt.areas[k]
@@ -261,7 +302,7 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
             view.snapshots[y].clear()
             for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
         }
-        paint_damage(mut view.shapes.view_of_mut(),old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt)
+        if !stamped { paint_damage(mut view.shapes.view_of_mut(),old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt) }
         view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
     }
