@@ -52,7 +52,6 @@ priv fn muted(fg:u32) -> u32 {
 // back to a full row because their ink can cross more than one boundary.
 @derive(Copy)
 priv struct Span { lo:u64=0,hi:u64=0 }
-@derive(Copy)
 priv struct Damage { areas:[Span;4]=[Span {};4],count:u64=0,full:bool=false }
 priv fn changed_cell(mut dirt:Damage,i:u64) {
     if dirt.full { return }
@@ -129,6 +128,8 @@ priv fn paint_span(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,
             if first.suffix!=0 { text.push(tails[first.suffix.to_u64()]) }
             label(c,Obj {raw:m.faces[face_id].raw},text,x,m.base,fg)
         } else if count>0 {
+            if face_id==0 && fg==INK && bg==PAPER && flags==0 && left==0 && right==width &&
+                stamp_ascii(c,m,row,start,i) { continue }
             tint(c,fg)
             Draw.position(c.context,0.0,0.0)
             Draw.draw(m.faces[face_id].raw,codes,points,count,c.context)

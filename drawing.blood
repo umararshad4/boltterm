@@ -1,6 +1,8 @@
 namespace boltterm
 
 priv extern service Draw {
+    fn copy_pixels(dst:u64,src:u64,n:u64) -> u64 = "memcpy"
+    fn compare_pixels(a:u64,b:u64,n:u64) -> i32 = "memcmp"
     fn advance_line(line:u64,ascent:u64,descent:u64,leading:u64) -> f64 = "CTLineGetTypographicBounds"
     fn save(ctx:u64) = "CGContextSaveGState"
     fn restore(ctx:u64) = "CGContextRestoreGState"
@@ -130,7 +132,7 @@ priv fn ui_label(c:Canvas,text:str,x:f64,y:f64,sz:f64,rgb:u32,bold:bool) needs {
 }
 
 priv struct Face { raw:u64, glyph:[u16;128] }
-priv struct Metrics { faces:Vec<Face>,cw:f64,ch:f64,base:f64,size:f64 }
+priv struct Metrics { atlas:Atlas=Atlas {},faces:Vec<Face>,cw:f64,ch:f64,base:f64,size:f64 }
 priv fn face(name:str,sz:f64) -> Face needs { Mac,Draw } {
     let font=Draw.font(ns(name),sz,0)
     let chars:[u16;128]=[0;128]
@@ -151,9 +153,12 @@ priv fn metrics(size:f64,scale:f64) -> Metrics needs { Draw,Mac } {
     let cw=std.f64.round(width*scale)/scale
     let ch=std.f64.round(size*1.50)
     let base=std.f64.round(((ch-Draw.ascent(f)-Draw.descent(f))/2.0+Draw.descent(f))*scale)/scale
-    Metrics {faces:move faces,cw:cw,ch:ch,base:base,size:size}
+    let m=Metrics {faces:move faces,cw:cw,ch:ch,base:base,size:size}
+    m.atlas=make_atlas(m,scale)
+    m
 }
 priv fn release_metrics(m:Metrics) needs { Draw } {
+    if m.atlas.context!=0 { Draw.free(m.atlas.context) }
     for f in m.faces { Draw.free(f.raw) }
 }
 

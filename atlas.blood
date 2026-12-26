@@ -1,0 +1,86 @@
+namespace boltterm
+
+// The bitmap and its base address live exactly as long as the font metrics.
+// Core Text rasterizes once at the actual device scale. Blank guard cells
+// let a font with overhanging glyphs opt out per character.
+priv struct Atlas {
+    context:u64=0,pixels:u64=0,cell:u64=0,height:u64=0,stride:u64=0,safe:[bool;128]=[false;128]
+}
+
+priv fn make_atlas(m:Metrics,scale:f64) -> Atlas needs { Draw } {
+    // One-point displays can quantize adjacent glyphs differently.
+    if scale!=2.0 { return Atlas {} }
+    let w=std.f64.round(m.cw*scale).to_u64()
+    let h=std.f64.round(m.ch*scale).to_u64()
+    if w==0 || h==0 || w>64 || h>128 || m.cw*scale!=w.to_f64() || m.ch*scale!=h.to_f64() { return Atlas {} }
+    let stride=((w*4*3*95+63)/64)*64
+    let space=Draw.space()
+    let ctx=Draw.bitmap(0,w*3*95,h,8,stride,space,0x2002)
+    Draw.free(space)
+    if ctx==0 { return Atlas {} }
+    let sheet=Canvas {context:ctx,layer:Obj {raw:0},width:m.cw*285.0,height:m.ch}
+    Draw.scale(ctx,scale,scale)
+    Draw.smooth(ctx,0)
+    box(sheet,0.0,0.0,sheet.width,m.ch,PAPER)
+    let codes:[u16;95]=[0;95]
+    let origins:[Point;95]=[Point {x:0.0,y:0.0};95]
+    for j in 0..95u64 {
+        codes[j]=m.faces[0].glyph[32+j]
+        origins[j]=Point {x:(j*3+1).to_f64()*m.cw,y:m.base}
+    }
+    tint(sheet,INK)
+    Draw.draw(m.faces[0].raw,codes,origins,95,ctx)
+    let ptr=Draw.pixels(ctx)
+    if ptr==0 || Draw.stride(ctx)!=stride { Draw.free(ctx); return Atlas {} }
+    let size=w*4
+    let a=Atlas {context:ctx,pixels:ptr,cell:size,height:h,stride:stride}
+    for j in 0..95u64 {
+        a.safe[j+32]=true
+        for y in 0..h {
+            let line=ptr+y*stride
+            let start=line+3*j*size
+            if Draw.compare_pixels(line,start,size)!=0 || Draw.compare_pixels(line,start+2*size,size)!=0 {
+                a.safe[j+32]=false
+                break
+            }
+        }
+    }
+    a
+}
+
+priv fn stamp_ascii(c:Canvas,m:Metrics,row:Row,first:u64,last:u64) -> bool needs { Draw } {
+    let a=m.atlas
+    if a.context==0 || last-first<8 || last-first>256 { return false }
+    let dst=Draw.pixels(c.context)
+    let stride=Draw.stride(c.context)
+    if dst==0 || Draw.height(c.context)!=a.height || last*a.cell>Draw.width(c.context)*4 || last*a.cell>stride { return false }
+    let src:[u64;256]=[0;256]
+    let codes:[u16;16]=[0;16]
+    let points:[Point;16]=[Point {x:0.0,y:0.0};16]
+    let count:u64=0
+    for j in first..last {
+        let cp=cell_at(row,j).cp.to_u64()
+        if cp<32 || cp>126 { return false }
+        if !a.safe[cp] {
+            if count==16 { return false }
+            codes[count]=m.faces[0].glyph[cp]
+            points[count]=Point { x:j.to_f64()*m.cw,y:m.base }
+            count+=1
+            cp=32
+        }
+        src[j-first]=a.pixels+((cp-32)*3+1)*a.cell
+    }
+    for y in 0..a.height {
+        let line=dst+y*stride+first*a.cell
+        let source=y*a.stride
+        for k in 0..last-first {
+            let _=Draw.copy_pixels(line+k*a.cell,src[k]+source,a.cell)
+        }
+    }
+    if count!=0 {
+        tint(c,INK)
+        Draw.position(c.context,0.0,0.0)
+        Draw.draw(m.faces[0].raw,codes,points,count,c.context)
+    }
+    true
+}

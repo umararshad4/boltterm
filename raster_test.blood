@@ -78,3 +78,34 @@ test "sparse repaints match full redraw pixels for edits at both edges and over 
         }
     }
 }
+
+test "Core Text and cached ASCII pixels match on mixed adjacent punctuation and overhang" {
+    provide { RasterCheck,Mac,Draw } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let parent=Mac.make(Mac.layers())
+        defer Mac.release(parent)
+        let text=""
+        for i in 32..127u64 { text.push_byte(i.to_u8()) }
+        for scale in [1.0f64,2.0] {
+            for npt in 9..31u64 {
+                let pt=npt.to_f64()
+                let m=metrics(pt,scale)
+                defer release_metrics(m)
+                let src=screen(124,3,0)
+                feed(mut src,"\x1b[31mabc\x1b[0m$text &&..%%! &WIRZ0123456789")
+                let row=src.g.lines[0]
+                let c=canvas(parent,Rect {x:0.0,y:0.0,w:m.cw*124.0,h:m.ch},scale)
+                defer dispose(c)
+                let n=(Draw.stride(c.context)*Draw.height(c.context)).to_i64()
+                paint_span(c,m,row,src.suffixes,124,0,0,124,5,0,124)
+                let cached=Draw.data(0,Draw.pixels(c.context),n)
+                defer Draw.free(cached)
+                paint_span(c,m,row,src.suffixes,124,0,0,124,5,0,125)
+                let regular=Draw.data(0,Draw.pixels(c.context),n)
+                defer Draw.free(regular)
+                assert RasterCheck.equal(cached,regular)!=0
+            }
+        }
+    }
+}
