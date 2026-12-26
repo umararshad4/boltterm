@@ -82,6 +82,17 @@ priv fn flush(mut sh:Shell) needs { Pty } {
 }
 priv fn send(mut sh:Shell,data:[u8]) needs { Pty } {
     if sh.eof || data.is_empty() { return }
+    if sh.queue.is_empty() {
+        // The common keystroke and reply path needs no queue allocation.
+        let written=Pty.write(sh.fd,data,data.len()) ?? 0
+        if written>0 {
+            let n=written.to_u64()
+            if n<data.len() { sh.queue.push_bytes(data[n..data.len()]) }
+            return
+        }
+        sh.queue.push_bytes(data)
+        return
+    }
     if sh.sent>0 { sh.queue.consume(sh.sent); sh.sent=0 }
     sh.queue.push_bytes(data)
     flush(mut sh)
@@ -144,4 +155,51 @@ priv fn working_dir(pid:i32) -> Option<str> needs { Pty } {
     let end=std.bytes.find_byte(data,start,limit,0)
     if end>=limit || data[start]!=47 { return .None }
     .Some(std.text.from_utf8_slice(data[start..end]) ?? return .None)
+}
+
+test "direct input avoids a queue and partial writes preserve the trailing bytes" {
+    provide { Pty,Intake } {
+        let fds:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut fds)==0
+        defer { let _=Pty.close(fds[0]); let _=Pty.close(fds[1]) }
+        for fd in fds { assert Pty.flags(fd,4,4)==0 }
+        let sh=Shell {fd:fds[0],pid:0,queue:std.bytes.Bytes.new()}
+        let dest:[u8;8192]=[0;8192]
+        send(mut sh,"x")
+        assert sh.queue.cap()==0 && Intake.read(fds[1],mut dest,8192)==1 && dest[0]==120
+        let payload:Vec<u8>=Vec.with_capacity(1048576)
+        for i in 0..1048576u64 { payload.push((i%251).to_u8()) }
+        send(mut sh,payload.view_of())
+        assert !sh.queue.is_empty()
+        send(mut sh,"!")
+        let count:u64=0
+        for _ in 0..4096 {
+            let n=Intake.read(fds[1],mut dest,8192)
+            if n>0 {
+                for i in 0..n.to_u64() {
+                    if count<payload.len() { assert dest[i]==payload[count] }
+                    else { assert dest[i]==33 }
+                    count+=1
+                }
+            }
+            flush(mut sh)
+            if count==payload.len()+1 { break }
+        }
+        assert count==payload.len()+1 && sh.queue.is_empty() && sh.sent==0
+    }
+}
+test "an input event dirties the screen only when clearing selection or scrollback" {
+    provide { Pty } {
+        let sh=Shell {fd: -1,pid:0,eof:true,queue:std.bytes.Bytes.new()}
+        let p=Pane {shell:move sh,s:screen(20,4,4),profile:"test",id:1,dirty:false}
+        send_input(mut p,"x")
+        assert !p.dirty
+        p.sel=Selection {anchor:2,end:7}
+        send_input(mut p,"x")
+        assert p.dirty && p.sel.anchor==p.sel.end
+        p.dirty=false
+        p.s.g.fraction=0.5
+        send_input(mut p,"x")
+        assert p.dirty && p.s.g.fraction==0.0
+    }
 }

@@ -32,7 +32,6 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     let code=Mac.key(event)
     let shift=flags&SHIFT!=0
     let t=d.active; let k=d.tabs[t].focus
-    let profile=d.profile.clone()
     if d.mode==1 {
         if code==53 || (flags&CMD!=0 && code==3) { d.mode=0; d.chrome=true; return true }
         if code==36 || code==76 || code==125 || code==126 || (flags&CMD!=0 && code==5) {
@@ -61,8 +60,8 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
             d.tabs[t].panes[k].dirty=true
         }
         else if code==13 { request_close(mut d,t,k) }
-        else if code==17 { add_shell(mut d,if shift { "personal" } else if flags&ALT!=0 { "omz" } else { profile.clone() },false,false,m) }
-        else if code==2 { add_shell(mut d,profile,true,shift,m) }
+        else if code==17 { add_shell(mut d,if shift { "personal" } else if flags&ALT!=0 { "omz" } else { d.profile.clone() },false,false,m) }
+        else if code==2 { let profile=d.profile.clone(); add_shell(mut d,profile,true,shift,m) }
         else if code==30 || code==33 {
             let count=d.tabs.len()
             if d.tabs[t].panes.len()==2 && !shift { refocus(mut d,1-k) }
@@ -72,6 +71,7 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
             d.layout=true
         } else if code==40 {
             clear_history(mut d.tabs[t].panes[k].s.g)
+            d.tabs[t].panes[k].dirty=true; d.chrome=true
             send_input(mut d.tabs[t].panes[k],"\x0c")
         } else if code==123 || code==124 {
             send_input(mut d.tabs[t].panes[k],if code==123 { "\x01" } else { "\x05" })
@@ -95,7 +95,10 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
         return true
     }
     let keys=key_bytes(code,flags,to_text(Mac.chars(event)),to_text(Mac.plain(event)),d.tabs[t].panes[k].s.cursor_keys)
-    if !keys.is_empty() { Mac.hide_pointer(Mac.cursors(),1) }
+    if !keys.is_empty() {
+        if d.tabs[t].panes[k].s.g.offset!=0 || d.tabs[t].panes[k].s.g.fraction!=0.0 { d.chrome=true }
+        Mac.hide_pointer(Mac.cursors(),1)
+    }
     send_input(mut d.tabs[t].panes[k],keys)
     true
 }

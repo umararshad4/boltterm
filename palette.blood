@@ -299,7 +299,7 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
         7 => add_shell(mut d,"fast",false,false,m),
         8 => { if d.tabs[t].panes.len()==2 { refocus(mut d,1-k) } },
         9 | 10 => prompt_jump(mut d.tabs[t].panes[k],n==9),
-        11 => { clear_history(mut d.tabs[t].panes[k].s.g); send_input(mut d.tabs[t].panes[k],"\x0c") },
+        11 => { clear_history(mut d.tabs[t].panes[k].s.g); d.tabs[t].panes[k].dirty=true; send_input(mut d.tabs[t].panes[k],"\x0c") },
         12 | 13 | 14 => {
             d.size=if n==14 { 14.0 } else { std.num.clamp(d.size+(if n==12 { 1.0 } else { -1.0 }),9.0,30.0) }
             d.layout=true

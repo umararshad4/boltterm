@@ -100,7 +100,7 @@ priv fn shutdown(mut d:Desk) needs { Pty } {
 priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.sys.Clock } {
     // A background tab gets a short, nonblocking turn. Never spend
     // milliseconds polling every quiet session between two keystrokes.
-    let limit=if focused { 16384u64 } else { 16384u64 }
+    let limit=16384u64
     let budget=if focused { 2600000u64 } else { 125000u64 }
     let bytes:u64=0
     let start=std.sys.Clock.now()
@@ -109,12 +109,11 @@ priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.
     loop {
         let n=receive(mut p.shell,mut buf)
         if n==0 {
-            // A producer can block on the small kernel PTY queue. During
-            // a flood, let it wake without spinning up another AppKit turn.
-            if focused && !p.shell.eof && bytes>=512 && std.sys.Clock.now()-start<2300000 {
-                if empty<8 { empty+=1; continue }
-                let watch=Watch {fd:p.shell.fd}
-                if Pty.poll(mut watch,1,1)>0 { continue }
+            // Bridge short producer gaps. A timed poll here holds up the
+            // frame even when a TUI has already finished its entire redraw.
+            if focused && !p.shell.eof && bytes>=512 && empty<16 && std.sys.Clock.now()-start<budget {
+                empty+=1
+                continue
             }
             break
         }
@@ -150,9 +149,12 @@ priv fn digest(mut p:Pane,data:[u8],now:u64) {
     else if p.sync_start==0 { p.sync_start=now }
 }
 priv fn send_input(mut p:Pane,data:[u8]) needs { Pty } {
+    // The cursor and glyphs change on echo. Only repaint before then
+    // when the key actually clears a selection or moves the viewport.
+    if data.is_empty() { return }
+    if p.sel.anchor!=p.sel.end || p.s.g.offset!=0 || p.s.g.fraction!=0.0 { p.dirty=true }
     p.sel=Selection {}
     p.s.g.offset=0; p.s.g.fraction=0.0
-    p.dirty=true
     send(mut p.shell,data)
 }
 priv fn scroll(mut p:Pane,amount:i64) {
