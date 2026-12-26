@@ -73,26 +73,15 @@ priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spa
 }
 
 // The UI owns the snapshot. Only this reader touches the live pane until
-// it hands it back. A frame-complete signal can interrupt the kernel wait.
-priv fn serve_replies(mut p:Pane,signal:i32,painted:std.sync.Atomic<u64>,now:u64) needs { Intake } {
-    let token=Intake.boost(Intake.thread(),QOS_USER_INTERACTIVE,0)
-    defer { if token!=0 { let _=Intake.drop_boost(token) } }
-    let q=Intake.queue()
-    if q<0 { return }
-    defer { let _=Intake.close(q) }
-    let events=[ReadyEvent {}]
-    for fd in [p.shell.fd,signal] {
-        let watch=ReadyEvent {fd:fd.to_u64(),flags:1}
-        if Intake.ready(q,watch,1,mut events,0,0,EventTimeout {})<0 { return }
-    }
+// it hands it back. At an empty read, allow one short wait for the peer.
+priv fn serve_replies(mut p:Pane,painted:std.sync.Atomic<u64>,now:u64) needs { Intake } {
     let buf:[u8;4096]=[0;4096]
     while painted.load(.Acquire)==0 {
         let n=Intake.read(p.shell.fd,mut buf,4096)
         if n<0 {
-            // Sleep until input or frame completion. The timeout also
-            // bounds the join if the wake socket fails.
-            let count=Intake.ready(q,ReadyEvent {},0,mut events,1,0,EventTimeout {nanos:8000000})
-            if count!=1 || events[0].fd!=p.shell.fd.to_u64() || painted.load(.Acquire)!=0 { break }
+            if painted.load(.Acquire)!=0 { break }
+            let watch=[Watch {fd:p.shell.fd}]
+            if Intake.wait(mut watch,1,1)<=0 || watch[0].returned!=1 || painted.load(.Acquire)!=0 { break }
             n=Intake.read(p.shell.fd,mut buf,4096)
         }
         if n<=0 { break }
@@ -107,9 +96,9 @@ priv fn serve_replies(mut p:Pane,signal:i32,painted:std.sync.Atomic<u64>,now:u64
     }
 }
 
-priv fn reply_input(ch:std.sync.Channel<Pane>,signal:i32,painted:std.sync.Atomic<u64>,now:u64) -> Option<Pane> needs { Intake } {
+priv fn reply_input(ch:std.sync.Channel<Pane>,painted:std.sync.Atomic<u64>,now:u64) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
-    if Intake.on_main()==0 { serve_replies(mut p,signal,painted,now) }
+    if Intake.on_main()==0 { serve_replies(mut p,painted,now) }
     .Some(move p)
 }
 
@@ -120,7 +109,7 @@ priv fn draw_snapshot(mut sc:Scene,frame:Stage,slot:u64,m:Metrics,id:u64,focus:b
     finish_frame()
 }
 
-priv fn reply_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.sync.Channel<Pane>,b:Bridge,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
+priv fn reply_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.sync.Channel<Pane>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
     let t=d.active
     let k=d.tabs[t].focus
     let slot=if d.tabs[t].zoomed { 0u64 } else { k }
@@ -132,13 +121,10 @@ priv fn reply_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.
     let _=ch.send(move p)
     let painted=std.sync.Atomic.new(0u64)
     scope {
-        let task=fork { reply_input(ch,b.reader,painted,now) }
+        let task=fork { reply_input(ch,painted,now) }
         draw_snapshot(mut sc,frame,slot,m,id,d.focused)
         painted.store(1,.Release)
-        let _=Intake.write(b.ui,[1u8],1)
         let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return }
-        let tmp:[u8;4]=[0;4]
-        let _=Intake.read(b.reader,mut tmp,4)
         restore_pane(mut d,t,k,move ready,prompts,false)
     }
 }
@@ -260,13 +246,9 @@ test "stable snapshots require no Blood allocations and invalidate across panes"
 test "the frame reader uses the live grid, preserves split sequences and stops on ordinary output" {
     provide { Pty,Intake } {
         let data:[i32;2]=[0;2]
-        let stop:[i32;2]=[0;2]
         assert Pty.socketpair(1,1,0,mut data)==0
         defer { let _=Pty.close(data[0]); let _=Pty.close(data[1]) }
-        assert Pty.socketpair(1,1,0,mut stop)==0
-        defer { let _=Pty.close(stop[0]); let _=Pty.close(stop[1]) }
         for fd in data { assert Pty.flags(fd,4,4)==0 }
-        for fd in stop { assert Pty.flags(fd,4,4)==0 }
         let p=Pane {shell:Shell {fd:data[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(120,30,64),id:1,profile:"test"}
         digest(mut p,"\x1b[9;42H\x1b[?",1)
         let prior=frame_copy(p.s)
@@ -274,18 +256,16 @@ test "the frame reader uses the live grid, preserves split sequences and stops o
         let text="6nZ\x1b[6n"
         assert Intake.write(data[1],text,text.len())==text.len().to_i64()
         let painted=std.sync.Atomic.new(1u64)
-        serve_replies(mut p,stop[0],painted,2)
+        serve_replies(mut p,painted,2)
         assert !p.dirty && p.s.g.x==41
         painted.store(0,.Release)
-        assert Intake.write(stop[1],[1u8],1)==1
-        serve_replies(mut p,stop[0],painted,2)
+        serve_replies(mut p,painted,2)
         let reply:[u8;40]=[0;40]
         let count=Intake.read(data[1],mut reply,40)
         assert count>0 && std.text.from_utf8_slice(reply[0..count.to_u64()])?=="\x1b[?9;42R\x1b[9;43R"
         assert p.s.g.x==42 && prior.g.x==41 && p.dirty && p.s.answer.is_empty()
-        assert Intake.read(stop[0],mut reply,40)==1
         assert Intake.write(data[1],"end\x07",4)==4
-        serve_replies(mut p,stop[0],painted,3)
+        serve_replies(mut p,painted,3)
         assert p.s.bell && p.s.g.x==45 && !p.answering
         assert Intake.read(data[1],mut reply,40)<0
     }
@@ -294,11 +274,8 @@ test "the frame reader uses the live grid, preserves split sequences and stops o
 test "frame reply backpressure returns the unwritten bytes" {
     provide { Pty,Intake } {
         let pair:[i32;2]=[0;2]
-        let stop:[i32;2]=[0;2]
         assert Pty.socketpair(1,1,0,mut pair)==0
         defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
-        assert Pty.socketpair(1,1,0,mut stop)==0
-        defer { let _=Pty.close(stop[0]); let _=Pty.close(stop[1]) }
         for fd in pair { assert Pty.flags(fd,4,4)==0 }
         let p=Pane {shell:Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(80,24,100),id:1,profile:"test"}
         let buf:[u8;8192]=[0;8192]
@@ -307,7 +284,7 @@ test "frame reply backpressure returns the unwritten bytes" {
             if Intake.write(pair[0],buf,8192)<0 { blocked=true; break }
         }
         assert blocked && Intake.write(pair[1],"\x1b[6n",4)==4
-        serve_replies(mut p,stop[0],std.sync.Atomic.new(0u64),1)
+        serve_replies(mut p,std.sync.Atomic.new(0u64),1)
         assert p.s.answer.to_str()?=="\x1b[1;1R" && p.batch==4 && !p.answering
     }
 }

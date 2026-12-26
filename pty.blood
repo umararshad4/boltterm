@@ -11,10 +11,10 @@ priv struct WindowSize { rows:u16, cols:u16, px:u16=0, py:u16=0 }
 priv struct ReadyEvent { fd:u64=0,filter:i16= -1,flags:u16=0,options:u32=0,data:i64=0,context:u64=0,a:u64=0,b:u64=0 }
 @repr(C)
 @derive(Copy)
-priv struct EventTimeout { seconds:i64=0,nanos:i64=0 }
+priv struct NoWait { seconds:i64=0,nanos:i64=0 }
 priv extern service Pty {
     fn new_queue() -> i32 = "kqueue"
-    fn ready(q:i32,change:ReadyEvent,n:i32,@ptr mut out:[ReadyEvent],count:i32,flags:u32,timeout:EventTimeout) -> i32 = "kevent64"
+    fn ready(q:i32,change:ReadyEvent,n:i32,@ptr mut out:[ReadyEvent],count:i32,flags:u32,timeout:NoWait) -> i32 = "kevent64"
     fn socketpair(domain:i32,kind:i32,protocol:i32,@ptr mut fds:[i32]) -> i32 = "socketpair"
     @c_symbol("boltterm_readable") fn callback() -> std.ffi.CFn<fn(u64,u64,u64) -> ()>
     fn current() -> u64 = "CFRunLoopGetCurrent"

@@ -1,9 +1,6 @@
 namespace boltterm
 
 priv shareable extern service Intake {
-    fn queue() -> i32 = "kqueue"
-    fn close(fd:i32) -> i32 = "close"
-    fn ready(q:i32,change:ReadyEvent,n:i32,@ptr mut out:[ReadyEvent],count:i32,flags:u32,timeout:EventTimeout) -> i32 = "kevent64"
     fn thread() -> u64 = "pthread_self"
     fn on_main() -> i32 = "pthread_main_np"
     fn boost(thread:u64,level:u32,priority:i32) -> u64 = "pthread_override_qos_class_start_np"

@@ -376,8 +376,8 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             now=std.sys.Clock.now()
             last=now
             output_events(mut d,t,k,before,now)
-        } else if frame && queries && b.watcher!=0 && stream_eligible(d,w,m) {
-            reply_and_draw(mut d,mut sc,mut staging,m,ch,b,now)
+        } else if frame && queries && stream_eligible(d,w,m) {
+            reply_and_draw(mut d,mut sc,mut staging,m,ch,now)
             if d.quit { break }
             now=std.sys.Clock.now()
             if d.tabs[t].panes[k].batch>0 { last=now; changed=true }
