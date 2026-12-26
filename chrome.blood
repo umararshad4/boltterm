@@ -13,7 +13,7 @@ priv struct Scene {
 priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
     let top=canvas(ui.root,Rect {x:0.0,y:d.h-TOP,w:d.w,h:TOP},d.scale)
     let foot=canvas(ui.root,Rect {x:0.0,y:0.0,w:d.w,h:FOOT},d.scale)
-    Scene {top:top,foot:foot,views:[surface(),surface()],bars:[]}
+    Scene {top:top,foot:foot,views:[surface(),surface()],bars:[],height:d.h,scale:d.scale}
 }
 priv fn release_scene(mut sc:Scene) needs { Draw,Mac } {
     dispose(sc.top); dispose(sc.foot)
@@ -40,8 +40,11 @@ priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Dr
         if sc.size==m.size && sc.scale==d.scale && sc.bars.len()==count {
             std.mem.swap(mut retained,mut sc.views)
         }
-        release_scene(mut sc)
-        sc=scene(ui,d)
+        // The initial header and footer are already at the requested size.
+        if !sc.bars.is_empty() || sc.top.width!=d.w || sc.height!=d.h || sc.scale!=d.scale {
+            release_scene(mut sc)
+            sc=scene(ui,d)
+        }
         if !retained.is_empty() { sc.views=move retained }
         sc.height=d.h; sc.size=m.size; sc.scale=d.scale
         sc.stacked=d.tabs[tab].stacked; sc.split=d.tabs[tab].split
