@@ -90,13 +90,21 @@ priv fn changed_cell(mut dirt:Damage,i:u64) {
         dirt.count+=1
     } else { dirt.full=true }
 }
-priv fn difference(row:Row,previous:Vec<Cell>,width:u64) -> Damage {
+priv fn difference(row:Row,previous:Vec<Cell>,width:u64,old:Paint,a:u64,b:u64,stamp:u64) -> Damage {
     let dirt=Damage {}
     let total:u64=0
-    for k in 0..std.num.max(previous.len(),row.used) {
+    let end=std.num.max(previous.len(),row.used)
+    if old.from!=a || old.to!=b { end=std.num.max(end,std.num.max(old.to,b)) }
+    let cursor=stamp/8; let prior=old.caret/8
+    if old.caret!=stamp {
+        if cursor<width { end=std.num.max(end,cursor+1) }
+        if prior<width { end=std.num.max(end,prior+1) }
+    }
+    for k in 0..end {
         let prev=if k<previous.len() { previous[k] } else { Cell {} }
         let current=if k<row.used { cell_at(row,k) } else { Cell {} }
-        if current==prev { continue }
+        if current==prev && (old.caret==stamp || (k!=cursor && k!=prior)) &&
+            ((k>=a && k<b)==(k>=old.from && k<old.to)) { continue }
         if prev.suffix!=0 || current.suffix!=0 || prev.cp>=128 || current.cp>=128 || prev.cp==0 || current.cp==0 {
             return Damage {full:true}
         }
@@ -235,9 +243,12 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         // same visual state before display. Compare actual cells, not hashes.
         let used=s.g.lines[i].used
         let dirt=Damage {full:true}
-        if !force && old.from==a && old.to==b && old.caret==stamp {
-            dirt=difference(s.g.lines[i],view.snapshots[y],s.g.w)
-            if !dirt.full && dirt.count==0 { view.rows[y].rev=rev; continue }
+        if !force && old.caret!=std.u64.MAX {
+            dirt=difference(s.g.lines[i],view.snapshots[y],s.g.w,old,a,b,stamp)
+            if !dirt.full && dirt.count==0 {
+                view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
+                continue
+            }
         }
         view.snapshots[y].clear()
         for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
