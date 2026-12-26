@@ -64,7 +64,7 @@ priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
     let p=tab.panes[tab.focus]
     if p.s.g.offset!=0 || p.s.g.fraction!=0.0 || p.sel.anchor!=p.sel.end || p.sync_start!=0
         || p.s.suffixes.len()>256 || !p.shell.queue.is_empty() { return false }
-    if tab.panes.len()==2 && tab.panes[1-tab.focus].dirty { return false }
+    if !tab.zoomed && tab.panes.len()==2 && tab.panes[1-tab.focus].dirty { return false }
     let rect=Mac.bounds(w.view)
     rect.w==d.w && rect.h==d.h && d.scale==Mac.scale(w.win)
 }
@@ -72,6 +72,7 @@ priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
 priv fn stream_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,painted:std.sync.Atomic<u64>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
     let t=d.active
     let k=d.tabs[t].focus
+    let slot=if d.tabs[t].zoomed { 0u64 } else { k }
     let p=d.tabs[t].panes.swap_remove(k) ?? return
     let id=p.id
     capture(mut frame,p.s,id)
@@ -80,8 +81,8 @@ priv fn stream_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std
     scope {
         let decoder=fork { stream_input(ch,pipe,spare,now) }
         transaction()
-        render(mut sc.views[k],frame.image,m,id,Selection {},d.focused)
-        Mac.hide(sc.bars[k].layer,1)
+        render(mut sc.views[slot],frame.image,m,id,Selection {},d.focused)
+        Mac.hide(sc.bars[slot].layer,1)
         finish_frame()
         painted.store(1,.Release)
         let ready=std.tasks.Task.join_ok(move decoder) ?? { d.quit=true; return }

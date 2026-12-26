@@ -139,6 +139,19 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     if !await_prompt(w,mut d,mut sc,mut m,1,"") || d.tabs[0].panes.len()!=2 { return 14 }
     if !d.tabs[0].panes[1].s.cwd.ends_with("/navigation-sample") { return 15 }
     std.sys.Stdio.write_out("zoxide jump and split cwd passed\n")?
+    let split_cols=d.tabs[0].panes[1].s.g.w
+    let same_id=d.tabs[0].panes[1].id
+    press(w,mut d,m,36,CMD,"\r")
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    if !d.tabs[0].zoomed || sc.bars.len()!=1 || d.tabs[0].panes[1].s.g.w<=split_cols || sc.views[0].identity!=same_id { return 37 }
+    press(w,mut d,m,33,CMD,"[")
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    if d.tabs[0].focus!=0 || sc.views[0].identity==same_id { return 38 }
+    press(w,mut d,m,30,CMD,"]")
+    press(w,mut d,m,36,CMD,"\r")
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    if d.tabs[0].zoomed || sc.bars.len()!=2 || d.tabs[0].panes[1].s.g.w!=split_cols { return 39 }
+    std.sys.Stdio.write_out("Pane zoom, focus and restore passed\n")?
     if !exercise_idle(w,mut d) { return 26 }
     std.sys.Stdio.write_out("Idle cancellation, alternating focus and simultaneous output passed\n")?
     press(w,mut d,m,17,CMD,"t")

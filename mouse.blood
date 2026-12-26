@@ -106,6 +106,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     }
     if kind==1 && y>=d.h-FOOT {
         if hover== -7 { open_panel(mut d,PANEL_SETTINGS) }
+        else if hover== -8 && d.tabs[t].zoomed { toggle_zoom(mut d) }
         else if hover== -8 {
             let k=d.tabs[t].focus
             refocus(mut d,1-k)
@@ -118,11 +119,15 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         return true
     }
     if (y<TOP || y>=d.h-FOOT) && !d.dragging && !d.dividing { return true }
-    if d.tabs[t].panes.len()==2 {
+    if d.tabs[t].panes.len()==2 && !d.tabs[t].zoomed {
         let stacked=d.tabs[t].stacked
         let area=d.tabs[t].panes[1].rect
         let a=if stacked { y-area.y+6.0 } else { x-area.x+10.0 }
-        if kind==1 && a>= -5.0 && a<=5.0 { d.dividing=true; return true }
+        if kind==1 && a>= -5.0 && a<=5.0 {
+            if Mac.clicks(ev)>=2 { d.tabs[t].split=0.5; d.layout=true }
+            else { d.dividing=true }
+            return true
+        }
         if kind==6 && d.dividing {
             let frac=if stacked { (y-TOP-10.0)/(d.h-TOP-FOOT-20.0) } else { (x-PAD)/(d.w-2.0*PAD) }
             d.tabs[t].split=std.num.clamp(frac,0.2,0.8); d.layout=true

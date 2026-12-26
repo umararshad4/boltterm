@@ -5,7 +5,7 @@ priv struct Pane {
     rect:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0}, scrolled:f64=0.0,
     batch:u64=0,sync_start:u64=0, dirty:bool=true, last_output:u64=0
 }
-priv struct Tab { panes:Vec<Pane>,focus:u64=0,stacked:bool=false, split:f64=0.5 }
+priv struct Tab { panes:Vec<Pane>,focus:u64=0,zoomed:bool=false,stacked:bool=false, split:f64=0.5 }
 priv struct Desk {
     tabs:Vec<Tab>,active:u64=0,next_id:u64=1,paths:Paths,dir:str,profile:str,
     w:f64=1090.0,h:f64=710.0,size:f64=14.0,scale:f64=2.0,focused:bool=true,
@@ -20,7 +20,7 @@ priv fn workspace(paths:Paths,dir:str,profile:str) -> Desk {
 priv fn bounds(d:Desk,k:u64) -> Rect {
     let area=Rect {x:PAD,y:TOP+10.0,w:d.w-2.0*PAD,h:d.h-TOP-FOOT-20.0}
     let tab=d.tabs[d.active]
-    if tab.panes.len()==1 { return area }
+    if tab.panes.len()==1 || tab.zoomed { return area }
     if tab.stacked {
         let mid=std.f64.floor(area.h*tab.split)
         if k==0 { area.h=mid-6.0 }
@@ -31,6 +31,16 @@ priv fn bounds(d:Desk,k:u64) -> Rect {
         else { area.x+=mid+10.0; area.w-=mid+10.0 }
     }
     area
+}
+priv fn slots(tab:Tab) -> u64 { if tab.zoomed { 1 } else { tab.panes.len() } }
+priv fn slot_index(tab:Tab,slot:u64) -> u64 { if tab.zoomed { tab.focus } else { slot } }
+priv fn toggle_zoom(mut d:Desk) {
+    let t=d.active
+    if d.tabs[t].panes.len()==2 {
+        d.tabs[t].zoomed=!d.tabs[t].zoomed
+        d.layout=true; d.dragging=false; d.dividing=false
+    } else { d.notice="Split this tab first with ⌘D" }
+    d.chrome=true
 }
 priv fn width_in(w:f64,cw:f64) -> u64 {
     if w<4.0*cw { return 4 }
@@ -72,7 +82,7 @@ priv fn close_pane(mut d:Desk,tab:u64,k:u64) needs { Pty } {
         let _=d.tabs.remove(tab) ?? return
         if d.tabs.is_empty() { d.quit=true; return }
         if d.active>tab || d.active==d.tabs.len() { d.active-=1 }
-    } else { d.tabs[tab].focus=0 }
+    } else { d.tabs[tab].focus=0; d.tabs[tab].zoomed=false }
     d.chrome=true; d.layout=true; d.mode=0; d.panel=0; d.dragging=false
 }
 priv fn reap(mut d:Desk) needs { Pty } {

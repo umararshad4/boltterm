@@ -90,6 +90,7 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     Menu.insert(view,Menu.separator(Menu.items()))
     menu_item(view,target,9,"",0)
     menu_item(view,target,10,"",0)
+    menu_item(view,target,31,"\r",CMD)
     menu_item(view,target,17,"f",CMD|CTRL)
     Menu.main(app,main)
     Mac.release(main)

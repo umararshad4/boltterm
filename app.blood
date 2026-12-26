@@ -13,6 +13,7 @@ priv fn refocus(mut d:Desk,i:u64) {
     if d.tabs[t].focus==i || i>=d.tabs[t].panes.len() { return }
     for j in 0..d.tabs[t].panes.len() { d.tabs[t].panes[j].dirty=true }
     d.tabs[t].focus=i
+    if d.tabs[t].zoomed { d.layout=true }
     d.chrome=true
     d.dragging=false
 }
@@ -106,7 +107,11 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
     if kind==10 && Mac.mods(ev)&(CMD|SHIFT)==(CMD|SHIFT) && Mac.key(ev)==35 { action(w,mut d,m,28); return false }
     if kind==15 && Menu.subtype(ev)==2138 {
         let n=Menu.value(ev)
-        if n>=0 && n<=30 { action(w,mut d,m,n.to_u64()) }
+        if n>=0 && n<=31 { action(w,mut d,m,n.to_u64()) }
+        return false
+    }
+    if d.mode==0 && kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==36 {
+        toggle_zoom(mut d)
         return false
     }
     if d.mode==0 && kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==8 && Mac.mods(ev)&(SHIFT|ALT)!=0 {
@@ -178,18 +183,21 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
     }
     if d.flash!=0 && now>d.flash { d.flash=0; d.chrome=true }
     let change=d.layout || d.chrome
-    for p in d.tabs[t].panes { if p.dirty { change=true } }
+    for slot in 0..slots(d.tabs[t]) {
+        if d.tabs[t].panes[slot_index(d.tabs[t],slot)].dirty { change=true }
+    }
     if !change { return }
     transaction()
     if d.layout { resize_scene(mut sc,w,mut d,m) }
-    for j in 0..d.tabs[t].panes.len() {
+    for slot in 0..slots(d.tabs[t]) {
+        let j=slot_index(d.tabs[t],slot)
         if !d.tabs[t].panes[j].dirty { continue }
         let since=d.tabs[t].panes[j].sync_start
         if since>0 && now>=since && now-since<150000000 { continue }
         d.tabs[t].panes[j].dirty=false
         let p=d.tabs[t].panes[j]
-        render(mut sc.views[j],p.s,m,p.id,p.sel,focused && j==d.tabs[t].focus)
-        scroll_bar(sc.bars[j],p)
+        render(mut sc.views[slot],p.s,m,p.id,p.sel,focused && j==d.tabs[t].focus)
+        scroll_bar(sc.bars[slot],p)
     }
     if sc.hints.is_some() || !d.started && d.show_greeting { paint_hints(mut sc,d,w.root) }
     if d.chrome { paint_chrome(sc,d); overlay(mut sc,d,w.root); d.chrome=false }
