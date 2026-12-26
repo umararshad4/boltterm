@@ -4,6 +4,17 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+### Changed
+
+- Small screen updates from terminal programs return to the event loop sooner. A finished reply no longer waits for an extra millisecond of output.
+- Window and split resizing keep compact scrollback rows where possible. Sub-cell drags reuse existing text layers.
+- Faster ASCII and color parsing and a more compact Retina glyph cache reduce work during sustained redraws.
+- Keystrokes can go straight to a writable shell. If it is busy, BoltTerm queues the remaining bytes in order.
+
+### Added
+
+- `boltterm --burst-bench` and `boltterm --resize-bench` measure short PTY exchanges and full-history resizing. See the [patch measurements](bench/patch-021.md).
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

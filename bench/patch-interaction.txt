@@ -1,0 +1,112 @@
+trial Sat Dec 26 06:14:44 UTC 2026
+BoltTerm 0.2.0
+124 to 112 columns · median 4020 µs · max 5085 µs · allocations 10066 · bytes 20530624
+124 to 58 columns · median 5009 µs · max 5627 µs · allocations 20097 · bytes 27122456
+128 bytes · p50 11 µs · p95 11 µs · p99 12 µs
+768 bytes · p50 1180 µs · p95 1200 µs · p99 1219 µs
+4096 bytes · p50 1296 µs · p95 1366 µs · p99 1426 µs
+12288 bytes · p50 1527 µs · p95 1705 µs · p99 1759 µs
+8000000 bytes 7283 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 23911 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 15 µs · p95 20 µs · p99 31 µs · allocs 0 copies 0 rows 100
+counters · p50 681 µs · p95 1077 µs · p99 1147 µs · allocs 0 copies 0 rows 3000
+logs · p50 1503 µs · p95 1917 µs · p99 2114 µs · allocs 0 copies 0 rows 3000
+dense · p50 1668 µs · p95 2335 µs · p99 2381 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:45 UTC 2026
+BoltTerm 0.2.1
+124 to 112 columns · median 188 µs · max 209 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1169 µs · max 1602 µs · allocations 20064 · bytes 3937616
+128 bytes · p50 13 µs · p95 18 µs · p99 26 µs
+768 bytes · p50 27 µs · p95 37 µs · p99 47 µs
+4096 bytes · p50 91 µs · p95 116 µs · p99 126 µs
+12288 bytes · p50 191 µs · p95 268 µs · p99 308 µs
+8000000 bytes 2724 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11546 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 13 µs · p95 23 µs · p99 49 µs · allocs 0 copies 0 rows 100
+counters · p50 672 µs · p95 1077 µs · p99 1105 µs · allocs 0 copies 0 rows 3000
+logs · p50 1394 µs · p95 1785 µs · p99 1957 µs · allocs 0 copies 0 rows 3000
+dense · p50 1448 µs · p95 1903 µs · p99 2052 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:46 UTC 2026
+BoltTerm 0.2.1
+124 to 112 columns · median 187 µs · max 203 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1301 µs · max 1817 µs · allocations 20064 · bytes 3937616
+128 bytes · p50 13 µs · p95 20 µs · p99 27 µs
+768 bytes · p50 27 µs · p95 33 µs · p99 42 µs
+4096 bytes · p50 92 µs · p95 121 µs · p99 144 µs
+12288 bytes · p50 191 µs · p95 247 µs · p99 277 µs
+8000000 bytes 2624 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11530 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 11 µs · p95 12 µs · p99 14 µs · allocs 0 copies 0 rows 100
+counters · p50 669 µs · p95 957 µs · p99 1072 µs · allocs 0 copies 0 rows 3000
+logs · p50 1391 µs · p95 1824 µs · p99 1935 µs · allocs 0 copies 0 rows 3000
+dense · p50 1464 µs · p95 1999 µs · p99 2170 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:47 UTC 2026
+BoltTerm 0.2.0
+124 to 112 columns · median 3731 µs · max 4502 µs · allocations 10066 · bytes 20530624
+124 to 58 columns · median 4918 µs · max 5248 µs · allocations 20097 · bytes 27122456
+128 bytes · p50 14 µs · p95 21 µs · p99 27 µs
+768 bytes · p50 1178 µs · p95 1193 µs · p99 1202 µs
+4096 bytes · p50 1323 µs · p95 1444 µs · p99 1492 µs
+12288 bytes · p50 1671 µs · p95 1844 µs · p99 1897 µs
+8000000 bytes 7436 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 25983 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 16 µs · p95 18 µs · p99 29 µs · allocs 0 copies 0 rows 100
+counters · p50 683 µs · p95 1079 µs · p99 1179 µs · allocs 0 copies 0 rows 3000
+logs · p50 1556 µs · p95 2101 µs · p99 2285 µs · allocs 0 copies 0 rows 3000
+dense · p50 1660 µs · p95 2198 µs · p99 2363 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:48 UTC 2026
+BoltTerm 0.2.0
+124 to 112 columns · median 4016 µs · max 4554 µs · allocations 10066 · bytes 20530624
+124 to 58 columns · median 4735 µs · max 5603 µs · allocations 20097 · bytes 27122456
+128 bytes · p50 13 µs · p95 18 µs · p99 20 µs
+768 bytes · p50 1178 µs · p95 1193 µs · p99 1199 µs
+4096 bytes · p50 1323 µs · p95 1428 µs · p99 1463 µs
+12288 bytes · p50 1617 µs · p95 1848 µs · p99 1912 µs
+8000000 bytes 5781 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 20999 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 13 µs · p95 14 µs · p99 21 µs · allocs 0 copies 0 rows 100
+counters · p50 675 µs · p95 1075 µs · p99 1131 µs · allocs 0 copies 0 rows 3000
+logs · p50 1495 µs · p95 2082 µs · p99 2173 µs · allocs 0 copies 0 rows 3000
+dense · p50 1623 µs · p95 2253 µs · p99 2373 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:49 UTC 2026
+BoltTerm 0.2.1
+124 to 112 columns · median 188 µs · max 203 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1289 µs · max 1562 µs · allocations 20064 · bytes 3937616
+128 bytes · p50 13 µs · p95 18 µs · p99 24 µs
+768 bytes · p50 27 µs · p95 33 µs · p99 38 µs
+4096 bytes · p50 91 µs · p95 98 µs · p99 123 µs
+12288 bytes · p50 191 µs · p95 266 µs · p99 277 µs
+8000000 bytes 2609 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11606 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 11 µs · p95 13 µs · p99 22 µs · allocs 0 copies 0 rows 100
+counters · p50 677 µs · p95 1075 µs · p99 1216 µs · allocs 0 copies 0 rows 3000
+logs · p50 1425 µs · p95 1939 µs · p99 2164 µs · allocs 0 copies 0 rows 3000
+dense · p50 1440 µs · p95 1883 µs · p99 1976 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:50 UTC 2026
+BoltTerm 0.2.1
+124 to 112 columns · median 188 µs · max 208 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1188 µs · max 1755 µs · allocations 20064 · bytes 3937616
+128 bytes · p50 13 µs · p95 19 µs · p99 21 µs
+768 bytes · p50 27 µs · p95 30 µs · p99 39 µs
+4096 bytes · p50 91 µs · p95 112 µs · p99 130 µs
+12288 bytes · p50 192 µs · p95 264 µs · p99 302 µs
+8000000 bytes 2747 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11420 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 11 µs · p95 13 µs · p99 14 µs · allocs 0 copies 0 rows 100
+counters · p50 667 µs · p95 982 µs · p99 1139 µs · allocs 0 copies 0 rows 3000
+logs · p50 1387 µs · p95 1858 µs · p99 1925 µs · allocs 0 copies 0 rows 3000
+dense · p50 1449 µs · p95 1889 µs · p99 2024 µs · allocs 0 copies 0 rows 3000
+trial Sat Dec 26 06:14:50 UTC 2026
+BoltTerm 0.2.0
+124 to 112 columns · median 3894 µs · max 4777 µs · allocations 10066 · bytes 20530624
+124 to 58 columns · median 4922 µs · max 5574 µs · allocations 20097 · bytes 27122456
+128 bytes · p50 14 µs · p95 30 µs · p99 50 µs
+768 bytes · p50 1178 µs · p95 1190 µs · p99 1197 µs
+4096 bytes · p50 1335 µs · p95 1459 µs · p99 1495 µs
+12288 bytes · p50 1670 µs · p95 1824 µs · p99 1945 µs
+8000000 bytes 7754 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 26021 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+typing · p50 15 µs · p95 17 µs · p99 19 µs · allocs 0 copies 0 rows 100
+counters · p50 684 µs · p95 1062 µs · p99 1120 µs · allocs 0 copies 0 rows 3000
+logs · p50 1549 µs · p95 2130 µs · p99 2208 µs · allocs 0 copies 0 rows 3000
+dense · p50 1660 µs · p95 2251 µs · p99 2343 µs · allocs 0 copies 0 rows 3000

@@ -1,6 +1,6 @@
 # Measuring BoltTerm
 
-[Current results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
+[0.2.1 measurements](patch-021.md) · [0.2.0 results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
 
 Historical measurements are kept separately for the [locked session](locked-results.md) and [earlier release](earlier-results.md).
 
@@ -38,6 +38,8 @@ build/boltterm --probe omz
 build/boltterm --probe personal
 build/boltterm --bench
 build/boltterm --frame-bench
+build/boltterm --resize-bench
+build/boltterm --burst-bench
 build/boltterm --search-bench
 make desktop
 ```
