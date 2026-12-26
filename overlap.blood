@@ -7,7 +7,13 @@ priv shareable extern service Intake {
     fn time(clock:i32) -> u64 = "clock_gettime_nsec_np"
 }
 
-priv const SLOT_SIZE:u64=65536
+// A hot reader can fill a larger packet between display updates. The
+// time limit below also bounds delivery on slower systems.
+priv const SLOT_SIZE:u64=192*1024
+priv const DELIVERY_NS:u64=950000
+priv fn bridge_gap(continuous:bool,sent:u64) -> bool {
+    continuous && sent>=96*1024
+}
 priv struct Packet { bytes:Vec<u8>, count:u64 }
 priv fn next_buffer(spare:std.sync.Channel<Vec<u8>>) -> Vec<u8> {
     match spare.try_recv() {
@@ -26,28 +32,44 @@ priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>
     let started=Intake.time(8)
     let deadline=started+(if continuous { 64000000u64 } else { 2600000u64 })
     let stop=false
+    let sent=0u64
+    let watched=[Watch {fd:fd}]
     // Bound unread work rather than bytes already consumed. Never wait for
     // the other task to run if the runtime must execute this fork inline.
-    while !stop && pipe.len()<16 && halt.load(.Acquire)==0 && Intake.time(8)<deadline {
+    while !stop && pipe.len()<6 && halt.load(.Acquire)==0 && Intake.time(8)<deadline {
         let block=next_buffer(spare)
         let used:u64=0
         let misses:u64=0
         let reads:u64=0
+        let deliver=Intake.time(8)+DELIVERY_NS
         while used+4096<=SLOT_SIZE {
             reads+=1
             if reads&15==0 {
                 let now=Intake.time(8)
                 if now>=deadline || halt.load(.Acquire)!=0 { stop=true; break }
+                if used!=0 && now>=deliver { break }
             }
             let n=Intake.read(fd,mut block.items.slice_mut(used,SLOT_SIZE),SLOT_SIZE-used)
             if n>0 { used+=n.to_u64(); misses=0 }
             else if n<0 && misses<48 { misses+=1 }
-            // Flush the last packet and give the UI thread control when
-            // the producer goes quiet. Its event loop owns the idle wait.
             else if used>0 { break }
-            else { stop=true; break }
+            else {
+                // Never delay a partial packet or a short reply. Allow one
+                // scheduler gap between packets of a sustained transfer.
+                if n==0 || !bridge_gap(continuous,sent) || halt.load(.Acquire)!=0 ||
+                    Intake.time(8)>=deadline || Intake.wait(mut watched,1,1)<=0 || watched[0].returned!=1 {
+                    stop=true
+                    break
+                }
+                // Require data on the very next read after the wakeup.
+                let count=Intake.read(fd,mut block.items.slice_mut(0,SLOT_SIZE),SLOT_SIZE)
+                if count<=0 { stop=true; break }
+                used=count.to_u64()
+                misses=0
+            }
         }
         if used>0 {
+            sent+=used
             let _=pipe.send(Packet {bytes:move block,count:used})
         } else { let _=spare.try_send(move block) }
     }
@@ -104,4 +126,10 @@ test "an event stops the reader without consuming or dropping a pending packet" 
         let end=pipe.recv() ?? {assert false;return}
         assert end.count==0 && pipe.len()==0
     }
+}
+
+test "only established single-pane streams bridge a gap between complete packets" {
+    assert !bridge_gap(true,65536)
+    assert !bridge_gap(false,1048576)
+    assert bridge_gap(true,196608)
 }
