@@ -1,33 +1,52 @@
-# BoltTerm output performance on Apple M1
+# BoltTerm 0.2.0 performance on Apple M1
 
-**The optimized BoltTerm finished both output workloads sooner than Ghostty at the median in each of two independent runs.** It used 10.0% less time for plain output and 24.1% less time for styled output across all measured rounds.
+The biggest changes were in interactive work. Across alternating runs with a small history, median time from a synthetic keystroke to frame submission fell from 959 µs to 350 µs. Searching for absent text in 10,030 styled rows went from 3.66 ms to 124 µs. Plain output through the macOS PTY remains a close race. Ghostty finished it sooner in both sets at the median.
 
-The Mac ran macOS 27.2.1 on battery. **The screen was locked during both runs.** The benchmark launched real app processes and validated their terminal responses. A locked session can change how macOS schedules work and presents frames. These figures describe processing on this machine under that condition. They do not establish visible refresh speed or a general ranking on unlocked desktops.
+## Interactive work
 
-## Paired measurements
+[Raw observations](interactive.txt) · [Frame workload](../frame_bench.blood) · [Search workload](../search_bench.blood) · [Desktop workflow](../journey.blood)
 
-| Workload | BoltTerm A | Ghostty A | BoltTerm B | Ghostty B | BoltTerm wins |
-|---|---:|---:|---:|---:|---:|
-| 100,000 plain rows | 51.33 ms | 57.15 ms | 50.53 ms | 56.45 ms | 16 of 16 |
-| 40,000 styled rows | 13.90 ms | 17.58 ms | 13.64 ms | 18.43 ms | 14 of 16 |
+| Workload | Previous | 0.2.0 | Speedup |
+|---|---:|---:|---:|
+| Key event → zsh echo → frame submission | 959 µs | 350 µs | 2.74× |
+| 8 MB plain decoder | 5.409 ms | 3.718 ms | 1.45× |
+| 7.6 MB styled decoder | 17.521 ms | 14.591 ms | 1.20× |
+| ASCII search miss | 971 µs | 120.5 µs | 8.06× |
+| Styled ASCII search miss | 3,664.5 µs | 123.5 µs | 29.67× |
+| Unicode search miss | 4,216 µs | 1,517 µs | 2.78× |
+| Copy 960,720 bytes of styled ASCII | 3,174 µs | 118 µs | 26.90× |
+| Copy 1,000,840 bytes of Unicode | 3,053 µs | 2,169 µs | 1.41× |
 
-Each column is a median over eight launches. The slower styled samples are included. The longest styled run took 23.39 ms for BoltTerm and 19.82 ms for Ghostty. The median advantage did not extend to every trial.
+Each value is the median of four run summaries in ABBA BAAB order. The previous app is 0.1.0 at 7edd2f0. The comparison used its installed binary for the decoder and desktop test, with the new diagnostics built against the original implementation at b48d90b for frames and 951d509 for search. The optimizations are in [c5f352c](https://github.com/umararshad4/boltterm/tree/c5f352cc8a580aa653c622df1e58b197bdda4cca). All builds used Blood 0.0.23 with release optimization level 3. Fast zsh uses in-process history suggestions for small histories and the plugin’s asynchronous mode for long histories. The keyboard test includes the zsh configuration changes. Its temporary home, 32 synthetic keys and test event loop exclude the physical keyboard and display. The median of its per-run p95 values fell from 1,322.5 µs to 447 µs.
 
-## All workloads
+Each search run takes the median of 11 warmed queries per workload. Styled miss allocations dropped from 20,062 to zero, as measured on the Blood thread. The copy test extracts the entire visible-text history to a UTF-8 string and excludes the system clipboard. The plain and styled decoder checks omit the PTY and all drawing.
+
+### Rendering
+
+Each row is the median of four per-run percentiles in microseconds. Each run submits 100 frames after 12 warmups at 120 × 30 cells and 2× scale. The timer includes snapshot capture, damage detection, rasterization and Core Animation submission, excluding construction of the new terminal data and physical scanout.
+
+| Workload | Old p50 | New p50 | Old p95 | New p95 | Old p99 | New p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| Single-row edit | 59 | 12 | 66 | 13.5 | 77 | 15 |
+| Changing counters | 1,671 | 676 | 1,979.5 | 840.5 | 2,016 | 1,022 |
+| Styled log rows | 2,587.5 | 1,494.5 | 2,828.5 | 1,805.5 | 2,856 | 1,844 |
+| Dense changing text | 2,429 | 1,582.5 | 2,658.5 | 1,882 | 2,674.5 | 1,908.5 |
+
+Warmed full-screen samples fell from 3,400 Blood-thread heap allocations per 100 frames to zero. This counter excludes work outside the timed region and internal allocations in Apple frameworks. The diagnostics verify actual changed rows. The tests compare Core Graphics buffers with forced full paints and exercise every supported font size at both 1× and 2×.
+
+## Four-terminal comparison
+
+[Run A](desktop-a.csv) · [Run B](desktop-b.csv) · [Workloads and instructions](README.md)
+
+The Apple M1 ran macOS 27.2.1 on AC power with Low Power Mode off. The console was unlocked and the display awake before and after each run, with no lock notification. The installed executables and temporary signed reference apps used the same launcher and workload as [the previous comparison](locked-results.md). Differences between power and display states make cross-session results unsuitable for isolating any one change.
 
 | Terminal | Child starts (ms) | Grid ready (ms) | Burst (µs) | Burst p95 (µs) | Idle (µs) | Plain (ms) | Styled (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| BoltTerm 0.1.0 | 7.44 | 126.66 | 28.21 | 51.29 | 123.81 | 50.83 | 13.64 |
-| Ghostty 1.4.0 | 166.39 | 207.34 | 62.29 | 107.00 | 207.92 | 56.45 | 17.97 |
-| Alacritty 0.17.0 | 209.57 | 218.79 | 59.46 | 114.21 | 252.37 | 114.40 | 45.23 |
-| kitty 0.51.1 | 362.82 | 388.27 | 1813.48 | 3954.08 | 240.69 | 98.71 | 35.33 |
+| BoltTerm 0.2.0 | 11.68 | 152.02 | 23.54 | 38.42 | 125.60 | 55.18 | 13.44 |
+| Ghostty 1.4.0 | 181.31 | 232.22 | 51.67 | 94.58 | 203.10 | 53.87 | 15.79 |
+| Alacritty 0.17.0 | 231.29 | 269.44 | 70.75 | 100.71 | 179.71 | 114.78 | 46.62 |
+| kitty 0.51.1 | 414.46 | 444.85 | 1591.85 | 3603.29 | 257.98 | 99.24 | 33.26 |
 
-Lower is faster. Each value is a median over pooled raw samples except for burst p95, which uses nearest rank. Each terminal contributed 16 launches, 2,048 rapid cursor requests and 128 requests after 40 ms pauses. The two output streams contain 8,800,000 and 3,360,000 bytes. Timing ends at the response to a cursor query after all rows have been processed. The grid-ready timer ends at the first validated 100 × 30 reply. Child start is an intermediate checkpoint.
+Lower is faster. The five main measures are grid readiness, burst replies, idle replies, plain output and styled output. Child start is an intermediate checkpoint. Each run discards one warmup per app, then rotates launch order over eight rounds. All 64 scored launches validated a 100 × 30 grid and the final cursor replies without retries. Each terminal contributed 16 launch and output samples, 2,048 rapid replies and 128 replies after 40 ms pauses. The table uses pooled medians except for the nearest-rank burst p95. The grid-ready and output timers end at a verified terminal reply. Actual presentation and full interactive shell setup are separate.
 
-## Reproduction and verification
-
-The installed [Blood 0.0.23 release build](https://github.com/umararshad4/boltterm/tree/28775b89cd7bc9a8b7eef75affb8a44fbb29db65) used the same [workload](main.blood), [driver](driver.blood) and [launch options](compare.zsh) as the [earlier measurements](earlier-results.md). The measurements on this page use only the new paired runs. Comparing results from different power and display states can be misleading.
-
-The runner discarded one warmup per app in each run, rotated the order and verified the grid dimensions before timing. All 64 measured launches completed without retries. Run `make report` to validate and summarize [run A](output-a.csv) and [run B](output-b.csv). The [instructions](README.md) cover repeating the comparison with your own installed applications.
-
-The output path stores single-column text with bounded style runs, expands complex or edited rows into cells, and hands the renderer a stable viewport while a Blood task keeps decoding. The scrollback limit remains 10,000 rows per pane. The renderer test compares the actual Core Graphics pixels of live and snapshot grids. Physical display scanout is outside that check.
+The 8.8 MB plain stream covered 100,000 lines. BoltTerm won 5 of 16 paired rounds and needed 2.4% more time than Ghostty at the median. On the 3.36 MB styled stream of 40,000 lines, BoltTerm won 15 of 16 rounds and took 14.9% less time. The narrow margin on the plain stream can vary with other work on the Mac. These are local observations, with no universal speed claim.

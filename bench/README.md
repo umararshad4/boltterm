@@ -1,6 +1,8 @@
 # Measuring BoltTerm
 
-[View the measured results](results.md) or inspect [run A](output-a.csv) and [run B](output-b.csv). The [earlier results](earlier-results.md) used [these trials](trials.csv).
+[Current results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
+
+Historical measurements are kept separately for the [locked session](locked-results.md) and [earlier release](earlier-results.md).
 
 The [workload](main.blood) and [launcher](driver.blood) are Blood programs. Use the comparison script on macOS from the repo root. Close unrelated terminal windows first and avoid typing during the run. It launches a separate window per trial. No component changes competitor preferences.
 
@@ -35,6 +37,8 @@ build/boltterm --probe fast
 build/boltterm --probe omz
 build/boltterm --probe personal
 build/boltterm --bench
+build/boltterm --frame-bench
+build/boltterm --search-bench
 make desktop
 ```
 
