@@ -5,6 +5,9 @@ priv const VERSION:str="0.2.1"
 pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Process,std.sys.Fs } fails { std.sys.IoError } {
     let a=std.os.args()
     if a.get_cloned(0)==.Some("--search-bench") { return search_bench()? }
+    if a.get_cloned(0)==.Some("--session-bench") {
+        provide { Pty,Intake } { return session_bench()? }
+    }
     if a.get_cloned(0)==.Some("--burst-bench") {
         provide { Pty } { return burst_bench()? }
     }
@@ -46,7 +49,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
         else if arg=="-e" {
             if i==a.len() || !a[i].starts_with("/") { std.sys.Stdio.eprintln("-e requires an absolute executable path"); return 2 }
             command=a.slice(i,a.len()); break
-        } else if arg=="--help" { std.sys.Stdio.write_out("BoltTerm [--profile fast|personal|omz] [--quiet] [--grid COLSxROWS] [-e /absolute/program args...]\nBoltTerm --probe fast|personal|omz\nBoltTerm --bench | --burst-bench | --resize-bench | --frame-bench | --search-bench | --render-test | --version\n")?; return 0 }
+        } else if arg=="--help" { std.sys.Stdio.write_out("BoltTerm [--profile fast|personal|omz] [--quiet] [--grid COLSxROWS] [-e /absolute/program args...]\nBoltTerm --probe fast|personal|omz\nBoltTerm --bench | --session-bench | --burst-bench | --resize-bench | --frame-bench | --search-bench | --render-test | --version\n")?; return 0 }
         else if !arg.starts_with("-psn_") { return 2 }
     }
     let exe=std.sys.Process.self_path()?

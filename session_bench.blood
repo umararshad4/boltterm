@@ -1,0 +1,38 @@
+namespace boltterm
+
+// Exercise the same dispatcher as the desktop. One pane receives a byte
+// per turn while every other endpoint is open, writable and idle.
+priv fn session_bench() -> u8 needs { Pty,Intake,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    let buf:[u8;65536]=[0;65536]
+    for count in [1u64,8,24,48] {
+        let fds:Vec<i32>=[]
+        defer close_bench_fds(fds)
+        let d=workspace(Paths {home:"",root:"",original:""},"","fast")
+        for i in 0..count {
+            let pair:[i32;2]=[0;2]
+            if Pty.socketpair(1,1,0,mut pair)!=0 { return 1 }
+            fds.push(pair[0]); fds.push(pair[1])
+            for fd in pair { if Pty.flags(fd,4,4)<0 { return 1 } }
+            let sh=Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()}
+            let p=Pane {shell:move sh,profile:"test",s:screen(90,10,16),id:i+1}
+            if count<=24 || i%2==0 { d.tabs.push(Tab {panes:[move p]}) }
+            else { let t=d.tabs.len()-1; d.tabs[t].panes.push(move p) }
+        }
+        let samples:Vec<u64>=[]
+        for i in 0..1100u64 {
+            if Intake.write(fds[1],"t",1)!=1 { return 2 }
+            let start=std.sys.Clock.now()
+            let any=output(mut d,mut buf,start)
+            let time=std.sys.Clock.now()-start
+            if !any || d.tabs[0].panes[0].batch!=1 { return 3 }
+            if i>=100 { samples.push(time) }
+        }
+        samples.sort()
+        let label=if count==1 { "pane" } else { "panes" }
+        std.sys.Stdio.write_out("$count $label · p50 ${(samples[499]+samples[500])/2} ns · p95 ${samples[949]} ns · p99 ${samples[989]} ns\n")?
+    }
+    0
+}
+priv fn close_bench_fds(fds:Vec<i32>) needs { Pty } {
+    for fd in fds { let _=Pty.close(fd) }
+}
