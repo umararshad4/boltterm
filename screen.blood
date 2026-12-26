@@ -16,8 +16,9 @@ priv fn screen(w:u64,h:u64,history:u64) -> Screen {
     Screen {g:grid(w,h,history),spare:grid(w,h,0),history:history,
         answer:std.bytes.Bytes.new(),osc:std.bytes.Bytes.new(),suffixes:[""],ids:Map.new()}
 }
+priv const ANSWER_LIMIT:u64=65536
 priv fn reply(mut s:Screen,text:str) {
-    if s.answer.len()<65536 { s.answer.push_str(text) }
+    if s.answer.len()<ANSWER_LIMIT { s.answer.push_str(text) }
 }
 priv fn switch_buffer(mut s:Screen,on:bool,clear:bool) {
     if s.alt==on { return }

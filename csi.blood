@@ -109,10 +109,12 @@ priv fn csi(mut s:Screen,op:u8) {
         109 => { if s.prefix==0 { sgr(mut s.g.style,s.args[0..s.last+1]) } },
         110 => {
             if a==5 { reply(mut s,"\x1b[0n") }
-            else if a==6 {
-                let mark=if s.prefix==63 { "?" } else { "" }
-                let response="\x1b[$mark${sub(y,origin)+1};${x+1}R"
-                reply(mut s,response)
+            else if a==6 && s.answer.len()<ANSWER_LIMIT {
+                s.answer.push_str(if s.prefix==63 { "\x1b[?" } else { "\x1b[" })
+                s.answer.push_u64(sub(y,origin)+1)
+                s.answer.push_byte(59)
+                s.answer.push_u64(x+1)
+                s.answer.push_byte(82)
             }
         },
         113 => { if s.inter==32 && a<=6 { s.shape=a; s.g.serial+=1 } },
@@ -157,4 +159,22 @@ test "bounded CSI coordinates and DEC modes" {
     start_csi(mut s)
     for b in std.bytes.of_str("?1;25;2004h") { csi_byte(mut s,b) }
     assert s.cursor_keys && s.cursor && s.paste
+}
+
+test "cursor replies retain private, origin and split-request semantics without allocating per report" {
+    let s=screen(240,48,64)
+    feed(mut s,"\x1b[4;38r\x1b[?6h\x1b[16;239H\x1b[6n\x1b[?6n")
+    assert s.answer.to_str()?=="\x1b[16;239R\x1b[?16;239R"
+    s.answer.clear()
+    let before=std.perf.heap_allocs()
+    for _ in 0..200 {
+        feed(mut s,"\x1b[6n\x1b[?")
+        feed(mut s,"6n")
+        assert s.answer.len()==19
+        s.answer.clear()
+    }
+    assert std.perf.heap_allocs()==before
+    for _ in 0..65536 { s.answer.push_byte(65) }
+    feed(mut s,"\x1b[6n\x1b[?6n")
+    assert s.answer.len()==65536
 }
