@@ -128,18 +128,34 @@ priv fn write_ascii(mut cells:[Cell],fg:u32,bg:u32,flags:u16,data:[u8]) -> u64 {
     }
     i
 }
+// Printable ASCII is [32,126]. Unsigned wrapping maps both sides of
+// the interval to a single rejected range.
+@inline(always)
+priv fn ascii_mask(data:[u8],i:u64) -> u32 {
+    let v=std.simd.u8x16.load(data,i)
+    let valid=std.simd.u8x16.wrapping_sub(v,std.simd.u8x16.splat(32))<std.simd.u8x16.splat(95)
+    std.simd.boolx16.bitmask(valid) ^ 65535u32
+}
 @inline(always)
 @overflow(wrap)
 priv fn print_end(data:[u8],start:u64,end:u64) -> u64 {
     let i=start
-    // Inspect full lanes even near the right margin. The first control
-    // or non-ASCII byte ends the run, clamped to the current row.
-    while i<end && i+16<=data.len() {
-        let v=std.simd.u8x16.load(data,i)
-        // Printable ASCII is [32,126]. Unsigned wrapping sends bytes
-        // below the lower bound above 95 in the same lane comparison.
-        let valid=std.simd.u8x16.wrapping_sub(v,std.simd.u8x16.splat(32))<std.simd.u8x16.splat(95)
-        let rejected=std.simd.boolx16.bitmask(valid) ^ 65535u32
+    // A narrow first probe handles short styled fragments. Longer runs
+    // use 32-byte blocks, always clamping the result to the right margin.
+    if i<end && i+16<=data.len() {
+        let rejected=ascii_mask(data,i)
+        if rejected!=0 { return std.num.min(end,i+rejected.trailing_zeros().to_u64()) }
+        i+=16
+    }
+    while i<end && i+32<=data.len() {
+        let v=std.simd.u8x32.load(data,i)
+        let valid=std.simd.u8x32.wrapping_sub(v,std.simd.u8x32.splat(32))<std.simd.u8x32.splat(95)
+        let rejected=std.simd.boolx32.bitmask(valid) ^ 0xffffffffu32
+        if rejected!=0 { return std.num.min(end,i+rejected.trailing_zeros().to_u64()) }
+        i+=32
+    }
+    if i<end && i+16<=data.len() {
+        let rejected=ascii_mask(data,i)
         if rejected!=0 { return std.num.min(end,i+rejected.trailing_zeros().to_u64()) }
         i+=16
     }

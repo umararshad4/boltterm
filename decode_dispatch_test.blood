@@ -1,0 +1,27 @@
+namespace boltterm
+
+test "wide ASCII probes stop at controls in every SIMD lane and never cross row margins" {
+    let bytes:[u8;115]=[65;115]
+    for j in 1..114u64 {
+        for b in [0u8,13,27,31,32,126,127,194,255] {
+            bytes[j]=b
+            let end=if b<32 || b>=127 { j } else { 114u64 }
+            for limit in [16u64,17,18,48,49,50,81,97,114] {
+                assert print_end(bytes,1,limit)==std.num.min(limit,end)
+            }
+        }
+        bytes[j]=65
+    }
+}
+
+test "text dispatch crosses wrap, Unicode, line drawing and split ANSI escapes" {
+    let s=screen(8,6,6)
+    feed(mut s,"12345678AB\x1b[31mC\x1b[0m\r\n")
+    feed(mut s,"caféλ\x1b(0q\x1b(B!\x1b[")
+    feed(mut s,"6n")
+    assert s.g.lines[0].wrapped
+    assert row_text(s.g.lines[1],s.suffixes,0,8)=="ABC"
+    assert cell_at(s.g.lines[1],2).fg==palette(1)
+    assert row_text(s.g.lines[2],s.suffixes,0,8)=="caféλ─!"
+    assert s.answer.to_str()?=="\x1b[3;8R"
+}

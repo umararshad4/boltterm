@@ -181,10 +181,19 @@ priv fn feed(mut s:Screen,bytes:[u8]) {
                     // finish with a Latin-1 UTF-8 pair rather than ASCII.
                     let last=bytes[i-1]
                     s.graphic=if last>=128 && i>=2 && bytes[i-2]==195 { (last|64).to_u32() } else { last.to_u32() }
+                    // Only the right margin can leave another printable byte.
+                    // Dispatch a control or UTF-8 lead right here while the
+                    // decoder is known to be in its ground state.
+                    if i==bytes.len() { return }
+                    b=bytes[i]
+                    if b>=32 && b<127 { continue }
+                } else {
+                    glyph(mut s,if s.lineart { graphics(b) } else { b.to_u32() })
+                    i+=1
                     continue
                 }
-                glyph(mut s,if s.lineart { graphics(b) } else { b.to_u32() })
-            } else if b==13 && i+1<bytes.len() && bytes[i+1]==10 {
+            }
+            if b==13 && i+1<bytes.len() && bytes[i+1]==10 {
                 s.join=false
                 s.g.x=0
                 down(mut s.g)
