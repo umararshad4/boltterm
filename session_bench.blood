@@ -8,6 +8,7 @@ priv fn session_bench() -> u8 needs { Pty,Intake,std.sys.Clock,std.sys.Stdio } f
         let fds:Vec<i32>=[]
         defer close_bench_fds(fds)
         let d=workspace(Paths {home:"",root:"",original:""},"","fast")
+        defer release_queue(mut d.readiness)
         for i in 0..count {
             let pair:[i32;2]=[0;2]
             if Pty.socketpair(1,1,0,mut pair)!=0 { return 1 }
@@ -15,6 +16,7 @@ priv fn session_bench() -> u8 needs { Pty,Intake,std.sys.Clock,std.sys.Stdio } f
             for fd in pair { if Pty.flags(fd,4,4)<0 { return 1 } }
             let sh=Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()}
             let p=Pane {shell:move sh,profile:"test",s:screen(90,10,16),id:i+1}
+            d.next_id+=1
             if count<=24 || i%2==0 { d.tabs.push(Tab {panes:[move p]}) }
             else { let t=d.tabs.len()-1; d.tabs[t].panes.push(move p) }
         }

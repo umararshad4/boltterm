@@ -246,6 +246,7 @@ priv fn output_events(mut d:Desk,t:u64,k:u64,prompts:u64,now:u64) {
 }
 
 priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Clock } {
+    let ready=readable_panes(mut d)
     let any=false
     let t=d.tabs.len()
     while t>0 {
@@ -253,6 +254,11 @@ priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Cloc
         let k=d.tabs[t].panes.len()
         while k>0 {
             k-=1
+            if ready!=std.u64.MAX && ready&ready_bit(d.tabs[t].panes[k].id)==0 &&
+                !d.tabs[t].panes[k].shell.eof && d.tabs[t].panes[k].shell.queue.is_empty() {
+                d.tabs[t].panes[k].batch=0
+                continue
+            }
             let prompts=d.tabs[t].panes[k].s.prompt_count
             let n=drain_pane(mut d.tabs[t].panes[k],mut buf,t==d.active && k==d.tabs[t].focus)
             if n>0 {

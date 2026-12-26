@@ -1,0 +1,80 @@
+namespace boltterm
+
+// Idle sessions need no read syscall on each trip around the event loop.
+// Level-triggered notifications stay available if a slice didn't drain a pane.
+priv struct Readiness { fd:i32= -1,registered:u64=0,events:Vec<ReadyEvent>=[] }
+priv fn release_queue(mut state:Readiness) needs { Pty } {
+    if state.fd>=0 { let _=Pty.close(state.fd) }
+    state.fd= -1; state.registered=0
+}
+priv fn ready_bit(id:u64) -> u64 { 1u64<<(id&63).to_u32() }
+priv fn readable_panes(mut d:Desk) -> u64 needs { Pty } {
+    if d.tabs.len()<3 {
+        if d.readiness.fd>=0 { release_queue(mut d.readiness) }
+        return std.u64.MAX
+    }
+    if d.readiness.fd== -2 { return std.u64.MAX }
+    if d.readiness.fd<0 {
+        let fd=Pty.new_queue()
+        if fd<0 || Pty.flags(fd,2,1)<0 {
+            if fd>=0 { let _=Pty.close(fd) }
+            d.readiness.fd= -2
+            return std.u64.MAX
+        }
+        d.readiness.fd=fd
+        d.readiness.events=Vec.filled(48,ReadyEvent {})
+    }
+    let fd=d.readiness.fd
+    if d.readiness.registered!=d.next_id {
+        for t in d.tabs {
+            for p in t.panes {
+                if p.id<d.readiness.registered { continue }
+                let watch=ReadyEvent {fd:p.shell.fd.to_u64(),flags:1,context:p.id}
+                if Pty.ready(fd,watch,1,mut d.readiness.events.view_of_mut(),0,0,NoWait {})<0 {
+                    release_queue(mut d.readiness)
+                    d.readiness.fd= -2
+                    return std.u64.MAX
+                }
+            }
+        }
+        d.readiness.registered=d.next_id
+    }
+    let n=Pty.ready(fd,ReadyEvent {},0,mut d.readiness.events.view_of_mut(),48,0,NoWait {})
+    if n<0 { return std.u64.MAX }
+    let mask:u64=0
+    // Old and new pane IDs can share a bit. A collision can trigger an
+    // extra nonblocking read but never masks a ready pane.
+    for i in 0..n.to_u64() { mask|=ready_bit(d.readiness.events[i].context) }
+    mask
+}
+
+test "a new PTY is observed after closing the middle tab, and idle panes stay idle" {
+    provide { Pty,std.sys.Host,std.mem.Arena } {
+        let d=workspace(Paths {home:"/tmp",root:"",original:""},"/tmp","fast")
+        defer shutdown(mut d)
+        let buf:[u8;8192]=[0;8192]
+        for turn in 1..6u64 {
+            let sh=spawn("/tmp",["-dfc","while read -r x; do print -r -- reply-$$x; done"],80,8) ?? { assert false;return }
+            let p=Pane {shell:move sh,s:screen(80,8,16),id:d.next_id,profile:"test"}
+            d.next_id+=1
+            d.tabs.push(Tab {panes:[move p]})
+            if turn<3 { continue }
+            let k=d.tabs.len()-1
+            let _=output(mut d,mut buf,std.sys.Clock.now())
+            assert d.readiness.fd>=0 && d.readiness.registered==d.next_id
+            send(mut d.tabs[k].panes[0].shell,"$turn\n")
+            let start=std.sys.Clock.now()
+            let watcher=Watch {fd:d.tabs[k].panes[0].shell.fd}
+            while std.sys.Clock.now()-start<2000000000 && !contains_line(d.tabs[k].panes[0].s,"reply-$turn",true) {
+                let _=Pty.poll(mut watcher,1,40)
+                let _=output(mut d,mut buf,std.sys.Clock.now())
+            }
+            assert contains_line(d.tabs[k].panes[0].s,"reply-$turn",true)
+            assert d.tabs[0].panes[0].batch==0
+            if turn>3 { close_pane(mut d,1,0) }
+        }
+        close_pane(mut d,1,0)
+        let _=output(mut d,mut buf,std.sys.Clock.now())
+        assert d.tabs.len()==2 && d.readiness.fd== -1
+    }
+}
