@@ -95,7 +95,11 @@ priv fn reap(mut d:Desk) needs { Pty } {
 }
 priv fn shutdown(mut d:Desk) needs { Pty } {
     release_queue(mut d.readiness)
-    while !d.tabs.is_empty() { close_pane(mut d,0,0) }
+    while !d.tabs.is_empty() {
+        // A cancelled handoff can leave a tab with no pane to close.
+        if d.tabs[0].panes.is_empty() { let _=d.tabs.swap_remove(0) ?? break }
+        else { close_pane(mut d,0,0) }
+    }
     reap(mut d)
 }
 priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.sys.Clock } {

@@ -33,25 +33,65 @@ priv fn close_bridge(b:Bridge) needs { Pty } {
 
 // The focused pane is exclusively owned by this task until the join.
 // AppKit never leaves the main thread. All I/O is nonblocking after poll.
-priv fn idle_receive(ch:std.sync.Channel<Pane>,signal:i32) -> Option<Pane> needs { Intake } {
+priv fn receive_task(ch:std.sync.Channel<Pane>,signal:i32,launch:bool) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
     let watch=[Watch {fd:p.shell.fd},Watch {fd:signal}]
     p.batch=0
-    if Intake.wait(mut watch,2,420)>0 && watch[0].returned!=0 {
-        let buf:[u8;8192]=[0;8192]
-        let n=Intake.read(p.shell.fd,mut buf,8192)
-        if n>0 {
-            p.batch=n.to_u64()
-            digest(mut p,buf[0..n.to_u64()],Intake.time(8))
-            if !p.s.answer.is_empty() {
-                let len=p.s.answer.len()
-                let sent=Intake.write(p.shell.fd,p.s.answer.view_of(),len)
-                if sent>0 { p.s.answer.consume(sent.to_u64()) }
-            }
+    // At launch the PTY and its grid exist before the native window.
+    // Drain the opening burst while AppKit runs, bounding work even if
+    // the task pool runs this inline. The idle path wakes on one read.
+    let buf:[u8;8192]=[0;8192]
+    let limit=if launch { 4096u64 } else { 8192u64 }
+    let deadline=if launch { Intake.time(8)+64000000 } else { 0u64 }
+    let timeout=if launch { 16i32 } else { 420i32 }
+    while Intake.wait(mut watch,if launch { 1u32 } else { 2u32 },timeout)>0 && watch[0].returned!=0 {
+        let n=Intake.read(p.shell.fd,mut buf,limit)
+        if n<=0 { break }
+        p.batch+=n.to_u64()
+        digest(mut p,buf[0..n.to_u64()],Intake.time(8))
+        if !p.s.answer.is_empty() {
+            let len=p.s.answer.len()
+            let sent=Intake.write(p.shell.fd,p.s.answer.view_of(),len)
+            if sent>0 { p.s.answer.consume(sent.to_u64()) }
+            if !p.s.answer.is_empty() { break }
         }
-        let _=Intake.write(signal,[1u8],1)
+        if !launch || p.batch>=1048576 || Intake.time(8)>=deadline { break }
+        timeout=2
     }
+    if !launch && watch[0].returned!=0 { let _=Intake.write(signal,[1u8],1) }
     .Some(move p)
+}
+
+// Queue any unsent suffix before the UI handles keys. Normalize worker
+// timestamps to the display clock used by synchronized updates.
+priv fn restore_pane(mut d:Desk,t:u64,k:u64,move ready:Pane,prompts:u64,syncing:bool) needs { Pty,std.sys.Clock } {
+    if !ready.s.answer.is_empty() {
+        send(mut ready.shell,ready.s.answer.view_of())
+        ready.s.answer.clear()
+    }
+    let now=std.sys.Clock.now()
+    if ready.batch!=0 {
+        ready.last_output=now
+        if !syncing && ready.s.synchronized { ready.sync_start=now }
+    }
+    let pos=d.tabs[t].panes.len()
+    d.tabs[t].panes.push(move ready)
+    if pos!=k { d.tabs[t].panes.swap(pos,k) }
+    output_events(mut d,t,k,prompts,now)
+}
+
+// Window creation stays on the main thread. Only the worker touches the
+// first pane until it hands the decoded screen back for the first frame.
+priv fn startup_window(mut d:Desk,ch:std.sync.Channel<Pane>) -> Window needs { Mac,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
+    let pane=d.tabs[0].panes.swap_remove(0) ?? return window()
+    let _=ch.send(move pane)
+    scope {
+        let task=fork { receive_task(ch,-1,true) }
+        let w=window()
+        let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return w }
+        restore_pane(mut d,0,0,move ready,0,false)
+        return w
+    }
 }
 
 priv fn wait_for_event(w:Window,mut d:Desk,mode:Obj,delay:f64,b:Bridge,ch:std.sync.Channel<Pane>) -> u64 needs { Mac,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
@@ -66,30 +106,63 @@ priv fn wait_for_event(w:Window,mut d:Desk,mode:Obj,delay:f64,b:Bridge,ch:std.sy
     Pty.enable(b.watcher,1)
     let raw:u64=0
     scope {
-        let task=fork { idle_receive(ch,b.reader) }
+        let task=fork { receive_task(ch,b.reader,false) }
         raw=next_event(w,mode,delay)
         let _=Intake.write(b.ui,[1u8],1)
         let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return 0 }
         let tmp:[u8;4]=[0;4]
         let _=Intake.read(b.ui,mut tmp,4)
         let _=Intake.read(b.reader,mut tmp,4)
-        if !ready.s.answer.is_empty() {
-            send(mut ready.shell,ready.s.answer.view_of())
-            ready.s.answer.clear()
-        }
-        if ready.batch!=0 {
-            ready.last_output=std.sys.Clock.now()
-            if !syncing && ready.s.synchronized { ready.sync_start=ready.last_output }
-        }
-        if ready.s.prompt_count!=prompts || ready.s.metadata_changed { ready.s.metadata_changed=false; d.chrome=true }
-        if ready.s.bell {
-            ready.s.bell=false
-            d.flash=std.sys.Clock.now()+200000000
-            d.chrome=true
-        }
-        let pos=d.tabs[t].panes.len()
-        d.tabs[t].panes.push(move ready)
-        if pos!=k { d.tabs[t].panes.swap(pos,k) }
+        restore_pane(mut d,t,k,move ready,prompts,syncing)
     }
     raw
+}
+
+test "startup decodes a multi-read burst, answers the live grid and preserves trailing state" {
+    provide { Pty,Intake } {
+        let pair:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut pair)==0
+        defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
+        for fd in pair { assert Pty.flags(fd,4,4)==0 }
+        let pane=Pane {shell:Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(80,24,4000),id:1,profile:"test"}
+        let bytes=""
+        for _ in 0..500 { bytes.push("launch data\r\n") }
+        bytes.push("\x1b[4;7H\x1b[6n\x1b[?2026h界\x07")
+        assert Intake.write(pair[1],bytes,bytes.len())==bytes.len().to_i64()
+        let ch=std.sync.Channel.new<Pane>(1)
+        defer std.sync.Channel.release(move ch)
+        let _=ch.send(move pane)
+        let ready=receive_task(ch,-1,true) ?? { assert false; return }
+        let reply:[u8;16]=[0;16]
+        assert Intake.read(pair[1],mut reply,16)==6
+        assert std.text.from_utf8_slice(reply[0..6])?=="\x1b[4;7R"
+        assert ready.batch==bytes.len() && ready.s.g.x==8 && ready.s.g.y==3
+        assert ready.s.g.scrolls==477 && ready.s.bell && ready.sync_start!=0
+        assert ready.s.answer.is_empty() && ready.dirty
+    }
+}
+
+test "a startup handoff preserves a queued suffix, bell and synchronized update" {
+    provide { Pty,std.sys.Host } {
+        let pair:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut pair)==0
+        defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
+        for fd in pair { assert Pty.flags(fd,4,4)==0 }
+        let d=workspace(Paths {root:"",home:"",original:""},"","fast")
+        d.tabs.push(Tab {panes:[]})
+        let ready=Pane {shell:Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(80,24,100),id:1,profile:"test",batch:1}
+        ready.shell.queue.push_bytes("abc")
+        ready.s.answer.push_bytes("def")
+        ready.s.bell=true
+        ready.s.synchronized=true
+        restore_pane(mut d,0,0,move ready,0,false)
+        let data:[u8;8]=[0;8]
+        assert Pty.read(pair[1],mut data,8)?==6
+        assert std.text.from_utf8_slice(data[0..6])?=="abcdef"
+        assert d.flash!=0 && d.tabs[0].panes[0].sync_start!=0
+        assert !d.tabs[0].panes[0].s.bell && d.tabs[0].panes[0].s.answer.is_empty()
+        let _=d.tabs[0].panes.swap_remove(0)?
+        shutdown(mut d)
+        assert d.tabs.is_empty()
+    }
 }

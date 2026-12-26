@@ -282,9 +282,12 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let rows=if d.rows!=0 { d.rows } else { 29u64 }
     if !spawn_pane(mut d,false,false,profile,cmd,cols,rows) { std.sys.Stdio.eprintln("Could not open a PTY for this profile."); return 1 }
     defer shutdown(mut d)
-    let w=window()
-    menu_bar(w.app)
-    let m=metrics(d.size,Mac.scale(w.win))
+    let ch=std.sync.Channel.new<Pane>(1)
+    defer std.sync.Channel.release(move ch)
+    let w=startup_window(mut d,ch)
+    if d.quit { return 1 }
+    d.scale=Mac.scale(w.win)
+    let m=metrics(d.size,d.scale)
     defer release_metrics(m)
     if d.cols!=0 {
         Mac.resize(w.win,Size {w:std.f64.ceil(d.cols.to_f64()*m.cw+PAD*2.0),h:d.rows.to_f64()*m.ch+TOP+FOOT+20.0})
@@ -298,8 +301,6 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let b=bridge(mode)
     defer close_bridge(b)
     let staging=stage()
-    let ch=std.sync.Channel.new<Pane>(1)
-    defer std.sync.Channel.release(move ch)
     let pipe=std.sync.Channel.new<Packet>(65)
     let spare=std.sync.Channel.new<Vec<u8>>(8)
     defer std.sync.Channel.release(move pipe)
@@ -311,6 +312,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let burst=false
     let events=start
     let echo_until:u64=0
+    let first=true
     present(w)
     if demo { std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")? }
     while !d.quit {
@@ -373,6 +375,9 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             last=now
             output_events(mut d,t,k,before,now)
         } else if frame { paint(w,mut d,mut sc,mut m,now) }
+        // Show the first frame before building menus, but install every
+        // command before dispatching the first AppKit event.
+        if first { menu_bar(w.app); first=false }
         if changed && now<events { continue }
         events=now+750000
         if !changed && now-last<10000000 {
