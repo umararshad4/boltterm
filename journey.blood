@@ -164,7 +164,29 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
     if !sc.popup.is_some() || d.mode!=2 { return 19 }
     std.sys.Stdio.write_out("Tabs, search and palette passed\n")?
+    press(w,mut d,m,53,0,"")
+    press(w,mut d,m,35,CMD|SHIFT,"P")
+    if d.mode!=2 || d.panel!=PANEL_TABS { return 31 }
+    press(w,mut d,m,19,0,"2")
+    press(w,mut d,m,36,0,"\r")
+    if d.active!=1 || d.mode!=0 { return 32 }
+    press(w,mut d,m,18,CMD,"1")
+    press(w,mut d,m,43,CMD,",")
+    if d.mode!=2 || d.panel!=PANEL_SETTINGS { return 33 }
+    paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
+    d.choice=4
+    press(w,mut d,m,124,0,"")
+    if load_prefs(d.paths.home).size!=15 { return 34 }
+    press(w,mut d,m,123,0,"")
+    if load_prefs(d.paths.home).size!=14 { return 35 }
+    press(w,mut d,m,53,0,"")
+    std.sys.Stdio.write_out("Tab picker and settings persistence passed\n")?
     if show_window {
+        let screen=std.sys.Env.var("BOLTTERM_DEMO_PANEL") ?? ""
+        if screen=="settings" { press(w,mut d,m,43,CMD,",") }
+        else if screen=="tabs" { press(w,mut d,m,35,CMD|SHIFT,"P") }
+        else { press(w,mut d,m,35,CMD,"p") }
+        paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
         std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")?
         let begin=std.sys.Clock.now()
         let mode=ns("kCFRunLoopDefaultMode")
@@ -173,7 +195,7 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
             if raw!=0 { Mac.send(w.app,Obj {raw:raw}) }
         }
     }
-    press(w,mut d,m,53,0,"")
+    if d.mode==2 { press(w,mut d,m,53,0,"") }
     Mac.resize(w.win,Size {w:800.0,h:500.0})
     paint(w,mut d,mut sc,mut m,std.sys.Clock.now())
     if d.w>820.0 || d.tabs[0].panes[0].s.g.w>70 { return 20 }
