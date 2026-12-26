@@ -79,6 +79,16 @@ priv fn serve_replies(mut p:Pane,painted:std.sync.Atomic<u64>,now:u64) needs { I
     while painted.load(.Acquire)==0 {
         let n=Intake.read(p.shell.fd,mut buf,4096)
         if n<0 {
+            // Allow the peer to run between nonblocking reads. Bound the
+            // entire retry window and stop as soon as the UI is ready.
+            let limit=Intake.time(8)+50000
+            while n<0 && painted.load(.Acquire)==0 && Intake.time(8)<limit {
+                let pause=Intake.time(8)+850
+                while Intake.time(8)<pause {}
+                n=Intake.read(p.shell.fd,mut buf,4096)
+            }
+        }
+        if n<0 {
             if painted.load(.Acquire)!=0 { break }
             let watch=[Watch {fd:p.shell.fd}]
             if Intake.wait(mut watch,1,1)<=0 || watch[0].returned!=1 || painted.load(.Acquire)!=0 { break }
