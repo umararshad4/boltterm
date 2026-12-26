@@ -4,7 +4,6 @@ priv shareable extern service Intake {
     fn write(fd:i32,@ptr buf:[u8],n:u64) -> i64 = "write"
     fn wait(@ptr mut items:[Watch],count:u32,timeout:i32) -> i32 = "poll"
     fn read(fd:i32,@ptr mut buf:[u8],n:u64) -> i64 = "read"
-    fn poll(mut descriptor:Watch,count:u32,timeout:i32) -> i32 = "poll"
     fn time(clock:i32) -> u64 = "clock_gettime_nsec_np"
 }
 
@@ -26,7 +25,6 @@ priv fn recycle(spare:std.sync.Channel<Vec<u8>>,move part:Packet) {
 priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,continuous:bool,halt:std.sync.Atomic<u64>) needs { Intake } {
     let started=Intake.time(8)
     let deadline=started+(if continuous { 64000000u64 } else { 2600000u64 })
-    let watcher=Watch {fd:fd}
     let stop=false
     // Bound unread work rather than bytes already consumed. Never wait for
     // the other task to run if the runtime must execute this fork inline.
@@ -44,8 +42,10 @@ priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>
             let n=Intake.read(fd,mut block.items.slice_mut(used,SLOT_SIZE),SLOT_SIZE-used)
             if n>0 { used+=n.to_u64(); misses=0 }
             else if n<0 && misses<48 { misses+=1 }
+            // Flush the last packet and give the UI thread control when
+            // the producer goes quiet. Its event loop owns the idle wait.
             else if used>0 { break }
-            else if n==0 || Intake.time(8)>=deadline || Intake.poll(mut watcher,1,1)<=0 { stop=true; break }
+            else { stop=true; break }
         }
         if used>0 {
             let _=pipe.send(Packet {bytes:move block,count:used})
