@@ -1,10 +1,10 @@
 namespace boltterm
 
-// The bitmap and its base address live exactly as long as the font metrics.
-// Core Text rasterizes once at the actual device scale. Blank guard cells
-// let a font with overhanging glyphs opt out per character.
+// Core Text draws the sheet at native scale, with a guard cell either
+// side of every glyph. Only cell-confined glyphs enter the compact atlas.
+// Guard pixels and the original Core Graphics bitmap are discarded.
 priv struct Atlas {
-    context:u64=0,pixels:u64=0,cell:u64=0,height:u64=0,stride:u64=0,safe:[bool;128]=[false;128]
+    pixels:Vec<u8>=[],cell:u64=0,height:u64=0,stride:u64=0,top:u64=0,bottom:u64=0,safe:[bool;128]=[false;128]
 }
 
 priv fn make_atlas(m:Metrics,scale:f64) -> Atlas needs { Draw } {
@@ -12,12 +12,13 @@ priv fn make_atlas(m:Metrics,scale:f64) -> Atlas needs { Draw } {
     if scale!=2.0 { return Atlas {} }
     let w=std.f64.round(m.cw*scale).to_u64()
     let h=std.f64.round(m.ch*scale).to_u64()
-    if w==0 || h==0 || w>64 || h>128 || m.cw*scale!=w.to_f64() || m.ch*scale!=h.to_f64() { return Atlas {} }
+    if w<8 || h==0 || w>64 || h>128 || m.cw*scale!=w.to_f64() || m.ch*scale!=h.to_f64() { return Atlas {} }
     let stride=((w*4*3*95+63)/64)*64
     let space=Draw.space()
     let ctx=Draw.bitmap(0,w*3*95,h,8,stride,space,0x2002)
     Draw.free(space)
     if ctx==0 { return Atlas {} }
+    defer Draw.free(ctx)
     let sheet=Canvas {context:ctx,layer:Obj {raw:0},width:m.cw*285.0,height:m.ch}
     Draw.scale(ctx,scale,scale)
     Draw.smooth(ctx,0)
@@ -31,9 +32,9 @@ priv fn make_atlas(m:Metrics,scale:f64) -> Atlas needs { Draw } {
     tint(sheet,INK)
     Draw.draw(m.faces[0].raw,codes,origins,95,ctx)
     let ptr=Draw.pixels(ctx)
-    if ptr==0 || Draw.stride(ctx)!=stride { Draw.free(ctx); return Atlas {} }
+    if ptr==0 || Draw.stride(ctx)!=stride { return Atlas {} }
     let size=w*4
-    let a=Atlas {context:ctx,pixels:ptr,cell:size,height:h,stride:stride}
+    let a=Atlas {pixels:Vec.filled(size*95*h,0u8),cell:size,height:h,stride:95*size,top:h}
     for j in 0..95u64 {
         a.safe[j+32]=true
         for y in 0..h {
@@ -44,13 +45,42 @@ priv fn make_atlas(m:Metrics,scale:f64) -> Atlas needs { Draw } {
                 break
             }
         }
+        if a.safe[32+j] {
+            for y in 0..h {
+                let line=ptr+y*stride
+                let at=(y*95+j)*size
+                let _=Draw.into_pixels(mut a.pixels.items.slice_mut(at,at+size),line+(3*j+1)*size,size)
+                if Draw.compare_pixels(line,line+(3*j+1)*size,size)!=0 {
+                    a.top=std.num.min(a.top,y)
+                    a.bottom=std.num.max(a.bottom,y+1)
+                }
+            }
+        }
     }
+    if !a.safe[32] || a.bottom<=a.top { return Atlas {} }
     a
+}
+
+// The row has already been cleared to PAPER. Skip empty top and bottom
+// scanlines. A final overlapping lane writes the exact end of each glyph,
+// including widths which are not multiples of 32 bytes.
+@inline(always)
+priv fn copy_ink(src:[u8],mut dst:[u8],pos:u64,off:u64,n:u64) {
+    std.simd.u8x32.store(std.simd.u8x32.load(src,pos),mut dst,off)
+    if n>64 {
+        std.simd.u8x32.store(std.simd.u8x32.load(src,pos+32),mut dst,off+32)
+        let i:u64=64
+        while i+32<n {
+            std.simd.u8x32.store(std.simd.u8x32.load(src,pos+i),mut dst,off+i)
+            i+=32
+        }
+    }
+    std.simd.u8x32.store(std.simd.u8x32.load(src,pos+n-32),mut dst,off+n-32)
 }
 
 priv fn stamp_ascii(c:Canvas,m:Metrics,row:Row,first:u64,last:u64) -> bool needs { Draw } {
     let a=m.atlas
-    if a.context==0 || last-first<8 || last-first>256 { return false }
+    if a.pixels.is_empty() || last-first<8 || last-first>256 { return false }
     let dst=Draw.pixels(c.context)
     let stride=Draw.stride(c.context)
     if dst==0 || Draw.height(c.context)!=a.height || last*a.cell>Draw.width(c.context)*4 || last*a.cell>stride { return false }
@@ -68,14 +98,25 @@ priv fn stamp_ascii(c:Canvas,m:Metrics,row:Row,first:u64,last:u64) -> bool needs
             count+=1
             cp=32
         }
-        src[j-first]=a.pixels+((cp-32)*3+1)*a.cell
+        src[j-first]=(cp-32)*a.cell
     }
-    for y in 0..a.height {
-        let line=dst+y*stride+first*a.cell
-        let source=y*a.stride
-        for k in 0..last-first {
-            let _=Draw.copy_pixels(line+k*a.cell,src[k]+source,a.cell)
+    // Limit scratch storage for wide fonts and send one contiguous blit
+    // per scanline chunk instead of calling memcpy once per glyph.
+    let scratch:[u8;8192]=[0;8192]
+    let cap=scratch.len()/a.cell
+    let begin:u64=0
+    while begin<last-first {
+        let size=std.num.min(cap,last-first-begin)
+        let n=size*a.cell
+        for y in a.top..a.bottom {
+            let line=dst+y*stride+(first+begin)*a.cell
+            let source=y*a.stride
+            for k in 0..size {
+                copy_ink(a.pixels,mut scratch,src[begin+k]+source,k*a.cell,a.cell)
+            }
+            let _=Draw.from_pixels(line,scratch,n)
         }
+        begin+=size
     }
     if count!=0 {
         tint(c,INK)

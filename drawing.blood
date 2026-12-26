@@ -1,7 +1,8 @@
 namespace boltterm
 
 priv extern service Draw {
-    fn copy_pixels(dst:u64,src:u64,n:u64) -> u64 = "memcpy"
+    fn into_pixels(@ptr mut dst:[u8],src:u64,n:u64) -> u64 = "memcpy"
+    fn from_pixels(dst:u64,@ptr src:[u8],n:u64) -> u64 = "memcpy"
     fn compare_pixels(a:u64,b:u64,n:u64) -> i32 = "memcmp"
     fn advance_line(line:u64,ascent:u64,descent:u64,leading:u64) -> f64 = "CTLineGetTypographicBounds"
     fn save(ctx:u64) = "CGContextSaveGState"
@@ -158,7 +159,6 @@ priv fn metrics(size:f64,scale:f64) -> Metrics needs { Draw,Mac } {
     m
 }
 priv fn release_metrics(m:Metrics) needs { Draw } {
-    if m.atlas.context!=0 { Draw.free(m.atlas.context) }
     for f in m.faces { Draw.free(f.raw) }
 }
 

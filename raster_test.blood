@@ -111,3 +111,45 @@ test "Core Text and cached ASCII pixels match on mixed adjacent punctuation and 
         }
     }
 }
+
+test "packed glyph copies cover fractional SIMD lanes and leave the neighboring cells intact" {
+    let source:[u8;271]=[0;271]
+    for i in 0..source.len() { source[i]=(1+i%251).to_u8() }
+    for pixels in 8..65u64 {
+        let bytes=pixels*4
+        let output:[u8;271]=[0;271]
+        copy_ink(source,mut output,9,5,bytes)
+        for k in 0..output.len() {
+            if k<5 || k>=5+bytes { assert output[k]==0 }
+            else { assert output[k]==source[k+4] }
+        }
+    }
+}
+
+test "long cached runs preserve pixels across scanline batch boundaries" {
+    provide { RasterCheck,Mac,Draw } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let parent=Mac.make(Mac.layers())
+        defer Mac.release(parent)
+        let m=metrics(14.0,2.0)
+        defer release_metrics(m)
+        let s=screen(256,2,0)
+        let text=""
+        for _ in 0..16u64 { text.push("0123456789 ABCDE") }
+        feed(mut s,text)
+        let r=s.g.lines[0]
+        let c=canvas(parent,Rect {x:0.0,y:0.0,w:m.cw*256.0,h:m.ch},2.0)
+        defer dispose(c)
+        box(c,0.0,0.0,c.width,m.ch,PAPER)
+        assert stamp_ascii(c,m,r,0,256)
+        let n=(Draw.stride(c.context)*Draw.height(c.context)).to_i64()
+        let cached=Draw.data(0,Draw.pixels(c.context),n)
+        defer Draw.free(cached)
+        let shapes:[Shaped;256]=[Shaped {};256]
+        paint_span(mut shapes,c,m,r,s.suffixes,256,0,0,256,5,0,257)
+        let regular=Draw.data(0,Draw.pixels(c.context),n)
+        defer Draw.free(regular)
+        assert RasterCheck.equal(cached,regular)!=0
+    }
+}
