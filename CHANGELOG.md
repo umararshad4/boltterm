@@ -6,6 +6,7 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ### Changed
 
+- The terminal can answer repeated cursor queries while AppKit draws a snapshot. The [0.2.5 measurements](bench/patch-025.md) cover slow replies, stalls and the p95 latency tradeoff.
 - Terminal programs can get cursor positions sooner during rapid exchanges. The foreground pane checks for the next request after a successful reply, with a short time limit. A blocked reply keeps its place behind queued input. See the [0.2.4 measurements](bench/patch-024.md).
 - During startup the first pane can process shell output while AppKit creates the window. BoltTerm reuses the first header and footer and installs the menu after the first frame, before handling input.
 - Sustained output uses larger read batches with a time limit for handing data back to the UI. The reader requests interactive priority only for foreground work in a single pane. See the [0.2.3 measurements](bench/patch-023.md).
