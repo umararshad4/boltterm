@@ -34,7 +34,7 @@ priv fn burst_bench() -> u8 needs { Pty,Intake,std.tasks.Tasks,std.sys.Stdio,std
                             let packet=pipe.recv() ?? break
                             if packet.count==0 { break }
                             received+=packet.count
-                            absorb(mut p,packet.bytes.view_of()[0..packet.count],begin)
+                            let _=absorb(mut p,packet.bytes.view_of()[0..packet.count],begin)
                             recycle(spare,move packet)
                         }
                         std.tasks.Task.join_ok(move task)

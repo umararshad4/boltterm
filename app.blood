@@ -352,7 +352,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
                     }
                     let more=pipe.recv() ?? break
                     if more.count==0 { break }
-                    absorb(mut d.tabs[t].panes[k],more.bytes.view_of()[0..more.count],stamp)
+                    let _=absorb(mut d.tabs[t].panes[k],more.bytes.view_of()[0..more.count],stamp)
                     recycle(spare,move more)
                     stamp=std.sys.Clock.now()
                     if continuous && stamp>=check {

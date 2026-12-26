@@ -102,6 +102,10 @@ priv fn shutdown(mut d:Desk) needs { Pty } {
     }
     reap(mut d)
 }
+// Handle back-to-back queries in the foreground reader. Bound both the
+// retries after an isolated response and the whole turn across requests.
+priv const REPLY_SLICE_NS:u64=350000
+priv const REPLY_RETRIES:u64=24
 priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.sys.Clock } {
     // A background tab gets a short, nonblocking turn. Never spend
     // milliseconds polling every quiet session between two keystrokes.
@@ -110,32 +114,36 @@ priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.
     let bytes:u64=0
     let start=std.sys.Clock.now()
     let empty:u64=0
+    let replied=false
     flush(mut p.shell)
     loop {
         let n=receive(mut p.shell,mut buf)
         if n==0 {
-            // Bridge short producer gaps. A timed poll here holds up the
-            // frame even when a TUI has already finished its entire redraw.
-            if focused && !p.shell.eof && bytes>=512 && empty<16 && std.sys.Clock.now()-start<budget {
-                empty+=1
-                continue
-            }
-            break
+            if !focused || p.shell.eof || !p.shell.queue.is_empty() { break }
+            if replied {
+                if empty>=REPLY_RETRIES || std.sys.Clock.now()-start>=REPLY_SLICE_NS { break }
+            } else if bytes<512 || empty>=16 || std.sys.Clock.now()-start>=budget { break }
+            empty+=1
+            continue
         }
         empty=0
-        absorb(mut p,buf[0..n],start)
+        replied=absorb(mut p,buf[0..n],start)
         bytes+=n
-        if bytes>=limit || std.sys.Clock.now()-start>budget { break }
+        let slice=if replied && focused { REPLY_SLICE_NS } else { budget }
+        if bytes>=limit || std.sys.Clock.now()-start>=slice { break }
     }
     p.batch=bytes
     bytes
 }
-priv fn absorb(mut p:Pane,data:[u8],now:u64) needs { Pty } {
+// Only retry when the entire reply has been written to the PTY.
+priv fn absorb(mut p:Pane,data:[u8],now:u64) -> bool needs { Pty } {
     digest(mut p,data,now)
     if !p.s.answer.is_empty() {
         send(mut p.shell,p.s.answer.view_of())
         p.s.answer.clear()
+        return p.shell.queue.is_empty()
     }
+    false
 }
 priv fn digest(mut p:Pane,data:[u8],now:u64) {
     let prior=p.s.g.scrolls
@@ -167,4 +175,59 @@ priv fn scroll(mut p:Pane,amount:i64) {
     let g=p.s.g.offset.to_i64()+amount
     p.s.g.offset=if g<0 { 0 } else { std.num.min(g.to_u64(),p.s.g.lines.len()-p.s.g.h) }
     p.dirty=true
+}
+
+test "only completed replies invite more input and a blocked response stays behind queued text" {
+    provide { Pty,Intake } {
+        let pair:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut pair)==0
+        defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
+        for fd in pair { assert Pty.flags(fd,4,4)==0 }
+        let p=Pane {shell:Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(80,24,20),id:1,profile:"test"}
+        assert !absorb(mut p,"text\x1b[",1)
+        assert absorb(mut p,"6n",2)
+        let buf:[u8;8192]=[0;8192]
+        assert Intake.read(pair[1],mut buf,8192)==6
+        assert std.text.from_utf8_slice(buf[0..6])?=="\x1b[1;5R"
+        // Fill the nonblocking socket before queuing a keystroke and two replies.
+        let full=false
+        for _ in 0..512 {
+            if Intake.write(pair[0],buf,8192)<0 { full=true; break }
+        }
+        assert full
+        send(mut p.shell,"k")
+        assert !absorb(mut p,"\x1b[5n\x1b[?6n",3)
+        assert p.shell.queue.to_str()?=="k\x1b[0n\x1b[?1;5R" && p.s.answer.is_empty()
+        while Intake.read(pair[1],mut buf,8192)>0 {}
+        flush(mut p.shell)
+        assert Intake.read(pair[1],mut buf,8192)==12
+        assert std.text.from_utf8_slice(buf[0..12])?=="k\x1b[0n\x1b[?1;5R"
+    }
+}
+
+test "a drain handles split reports in order and keeps ordinary output after the final query" {
+    provide { Pty,Intake,std.sys.Host } {
+        let pair:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut pair)==0
+        defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
+        for fd in pair { assert Pty.flags(fd,4,4)==0 }
+        for active in [false,true] {
+            let p=Pane {shell:Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(80,24,20),id:1,profile:"test",dirty:false}
+            let text="\x1b[6nZ\x1b[?6nend"
+            assert Intake.write(pair[1],text,text.len())==text.len().to_i64()
+            let count=0u64
+            let buf:[u8;4]=[0;4]
+            while count<text.len() {
+                let n=drain_pane(mut p,mut buf,active)
+                assert n>0 && p.batch==n
+                count+=n
+            }
+            assert count==text.len() && p.dirty && p.s.g.x==4
+            assert row_text(p.s.g.lines[0],p.s.suffixes,0,4)=="Zend"
+            let data:[u8;32]=[0;32]
+            assert Intake.read(pair[1],mut data,32)==13
+            assert std.text.from_utf8_slice(data[0..13])?=="\x1b[1;1R\x1b[?1;2R"
+            assert drain_pane(mut p,mut buf,active)==0 && p.batch==0 && !p.shell.eof
+        }
+    }
 }
