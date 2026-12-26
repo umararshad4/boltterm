@@ -1,0 +1,66 @@
+namespace boltterm
+
+test "compact Latin-1 decoding preserves the repeated scalar across every split" {
+    for cp in 160u32..256u32 {
+        assert std.text.char_width(std.text.Char(cp))==1
+        let glyph_text=std.text.from_scalar(cp)
+        let seq="abc$glyph_text\x1b[2b"
+        let data:[u8]=seq
+        for split in 0..data.len()+1 {
+            let s=screen(4,2,0)
+            feed(mut s,data[0..split])
+            feed(mut s,data[split..data.len()])
+            assert s.graphic==cp && s.g.y==1 && s.g.x==2
+            assert row_text(s.g.lines[0],s.suffixes,0,4)=="abc$glyph_text"
+            assert row_text(s.g.lines[1],s.suffixes,0,4)=="$glyph_text$glyph_text"
+        }
+    }
+}
+
+test "complete UTF-8 runs agree with incremental decoding including invalid sequences" {
+    let bytes=std.bytes.Bytes.new()
+    bytes.push_str("Café · 築地 한국어 🙂 αe\u{301} 👩‍💻\r\n")
+    // Truncated sequence, overlong encodings, a surrogate and out-of-range scalar.
+    bytes.push_bytes([195u8,65,224,128,128,240,128,128,128,237,160,128,244,144,128,128,226,130,66])
+    bytes.push_str("\x1b[38;5;120mλø漢字\x1b[0m !\x1b[6n")
+    let reference=screen(10,5,50)
+    for b in bytes.view_of() { feed(mut reference,[b]) }
+    for split in 0..bytes.len()+1 {
+        let s=screen(10,5,50)
+        feed(mut s,bytes.view_of()[0..split])
+        feed(mut s,bytes.view_of()[split..bytes.len()])
+        assert s.want==0 && s.g.x==reference.g.x && s.g.y==reference.g.y
+        assert s.g.lines.len()==reference.g.lines.len() && s.g.pending==reference.g.pending
+        assert s.answer.to_str()?==reference.answer.to_str()?
+        for i in 0..s.g.lines.len() {
+            let a=s.g.lines[i]; let b=reference.g.lines[i]
+            assert a.used==b.used && a.wrapped==b.wrapped
+            for k in 0..a.used { assert cell_at(a,k)==cell_at(b,k) }
+        }
+    }
+}
+
+test "combining-mark cache keeps colliding extensions distinct after screen resets" {
+    let s=screen(64,3,8)
+    let text="a\u{301}b\u{341}c\u{301}\u{302}d\u{341}\u{302}"
+    for _ in 0..4 {
+        feed(mut s,text)
+        assert row_text(s.g.lines[0],s.suffixes,0,64)==text
+        feed(mut s,"\x1bc")
+    }
+}
+
+test "SIMD scanning obeys narrow margins, high bytes and all control boundaries" {
+    for w in 4..65u64 {
+        let text=""
+        for _ in 0..w { text.push("a") }
+        text.push("éz\r\n界0123456789abcdefghijklmnopqrstuvwxyz")
+        let bytes:[u8]=text
+        for n in 0..w+1 { assert print_end(bytes,0,n)==n }
+        assert print_end(bytes,0,bytes.len())==w
+        let s=screen(w,3,100)
+        feed(mut s,bytes)
+        assert s.g.lines[0].wrapped && s.g.lines[0].used==w
+        assert cell_at(s.g.lines[1],0).cp==233
+    }
+}

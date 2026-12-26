@@ -18,6 +18,7 @@ priv struct Row {
 // Single-column Latin-1 uses one byte per cell plus color/style boundaries.
 // Bound the number of runs so pathological input cannot turn every lookup
 // into a long scan. Complex glyphs and in-place edits use full cells.
+@inline(always)
 priv fn extend_style(mut row:Row,style:Cell) -> bool {
     if row.used==0 {
         row.uniform=style
@@ -42,13 +43,30 @@ priv fn cell_at(row:Row,x:u64) -> Cell {
     c.cp=row.text.view_of()[x].to_u32()
     c
 }
+@inline(always)
+priv fn promote_span(mut cells:Vec<Cell>,start:u64,stop:u64,bytes:[u8],style:Cell) {
+    let c=style
+    for i in start..stop {
+        c.cp=bytes[i].to_u32()
+        cells[i]=c
+    }
+}
+@inline(always)
 priv fn expand_row(mut row:Row,w:u64) {
+    if row.cells.is_empty() || !row.text.is_empty() { materialize(mut row,w) }
+}
+@inline(never)
+priv fn materialize(mut row:Row,w:u64) {
     if row.cells.is_empty() { row.cells=Vec.filled(w,Cell {}) }
     if row.text.is_empty() { return }
-    for i in 0..row.used {
-        let c=cell_at(row,i)
-        row.cells[i]=c
+    let start:u64=0
+    let style=row.uniform
+    for run in row.runs {
+        promote_span(mut row.cells,start,run.start,row.text.view_of(),style)
+        start=run.start
+        style=run.style
     }
+    promote_span(mut row.cells,start,row.used,row.text.view_of(),style)
     row.runs.clear()
     row.text.clear()
     row.latin=false
@@ -79,6 +97,7 @@ priv fn touch(mut g:Grid,i:u64) {
     g.serial+=1
     g.lines[i].rev=g.serial
 }
+@inline(always)
 priv fn reset_line(mut g:Grid,i:u64) {
     g.lines[i].text.clear()
     g.lines[i].runs.clear()
@@ -95,25 +114,36 @@ priv fn reset_line(mut g:Grid,i:u64) {
     touch(mut g,i)
 }
 
+@inline(never)
+priv fn grow_history(mut g:Grid) {
+    // After a few pages of scrollback, allocate the ring in one step.
+    // Short sessions only pay for the rows they actually use.
+    if g.lines.len()==g.h+512 { g.lines.reserve(g.cap-g.lines.len()) }
+    g.lines.push(Row {cells:[],text:std.bytes.Bytes.with_capacity(std.num.min(g.w,128))})
+}
+@inline(always)
+priv fn scroll_one(mut g:Grid) {
+    let slot=g.base
+    if g.lines.len()<g.cap {
+        slot=g.lines.len()
+        grow_history(mut g)
+    } else {
+        g.base+=1
+        if g.base==g.cap { g.base=0 }
+    }
+    reset_line(mut g,slot)
+    g.scrolls+=1
+    if g.offset>0 || g.fraction>0.0 {
+        g.offset=std.num.min(g.offset+1,g.lines.len()-g.h)
+        if g.offset==g.lines.len()-g.h { g.fraction=0.0 }
+    }
+}
 priv fn shift_rows(mut g:Grid,first:u64,last:u64,n:u64,up:bool,save:bool) {
     if first>last || last>=g.h { return }
     let amount=std.num.min(n,last-first+1)
     if amount==0 { return }
     if up && save && first==0 && last==g.h-1 {
-        for _ in 0..amount {
-            if g.lines.len()<g.cap { g.lines.push(Row {cells:[],text:std.bytes.Bytes.with_capacity(std.num.min(g.w,128))}) }
-            else {
-                g.base+=1
-                if g.base==g.cap { g.base=0 }
-            }
-            let slot=live(g,last)
-            reset_line(mut g,slot)
-            g.scrolls+=1
-            if g.offset>0 || g.fraction>0.0 {
-                g.offset=std.num.min(g.offset+1,g.lines.len()-g.h)
-                if g.offset==g.lines.len()-g.h { g.fraction=0.0 }
-            }
-        }
+        for _ in 0..amount { scroll_one(mut g) }
         return
     }
     for j in 0..last-first+1-amount {
@@ -131,12 +161,14 @@ priv fn shift_rows(mut g:Grid,first:u64,last:u64,n:u64,up:bool,save:bool) {
     g.serial+=1
 }
 
+@inline(always)
 priv fn down(mut g:Grid) {
     g.pending=false
     if g.y==g.bottom {
         let top=g.top
         let bottom=g.bottom
-        shift_rows(mut g,top,bottom,1,true,true)
+        if top==0 && bottom==g.h-1 { scroll_one(mut g) }
+        else { shift_rows(mut g,top,bottom,1,true,true) }
     } else if g.y+1<g.h { g.y+=1 }
 }
 // Whole rows address the ring. The fractional part moves the layer tree
@@ -204,6 +236,7 @@ priv fn newline(mut g:Grid) {
     g.x=0
     down(mut g)
 }
+@inline(always)
 priv fn put(mut g:Grid,cp:u32,width:u64) {
     if g.pending || (width==2 && g.x+1>=g.w) {
         if g.wrap { newline(mut g) }
@@ -223,10 +256,12 @@ priv fn put(mut g:Grid,cp:u32,width:u64) {
         return
     }
     c.cp=cp
-    expand_row(mut g.lines[i],g.w)
-    fill_to(mut g.lines[i],x)
-    cut_wide(mut g.lines[i],x)
-    cut_wide(mut g.lines[i],x+width)
+    if x!=g.lines[i].used || !g.lines[i].text.is_empty() || g.lines[i].cells.is_empty() {
+        expand_row(mut g.lines[i],g.w)
+        fill_to(mut g.lines[i],x)
+        cut_wide(mut g.lines[i],x)
+        cut_wide(mut g.lines[i],x+width)
+    }
     if width==2 { c.flags|=WIDE }
     g.lines[i].cells[x]=c
     if width==2 { c.cp=0; c.flags&=0xff7f; g.lines[i].cells[x+1]=c }

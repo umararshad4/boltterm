@@ -9,6 +9,7 @@ priv struct Screen {
     // Escape state and an incomplete scalar can survive any PTY read boundary.
     state:u8=0, args:[u32;32]=[0;32], last:u64=0, prefix:u8=0, inter:u8=0,
     osc:std.bytes.Bytes, too_long:bool=false, len:u64=0, want:u64=0, cp:u32=0,
+    marks:[u64;64]=[0;64],
     join:bool=false, graphic:u32=32, generation:u64=1, bell:bool=false
 }
 priv fn screen(w:u64,h:u64,history:u64) -> Screen {
@@ -29,7 +30,6 @@ priv fn switch_buffer(mut s:Screen,on:bool,clear:bool) {
 }
 
 priv fn row_text(row:Row,suffixes:Vec<str>,start:u64,end:u64) -> str {
-    let out=std.text.with_capacity(std.num.min(row.used,end))
     let stop=std.num.min(row.used,end)
     let i=start
     if start>=stop { return "" }
@@ -37,6 +37,7 @@ priv fn row_text(row:Row,suffixes:Vec<str>,start:u64,end:u64) -> str {
         return std.text.from_utf8_slice(row.text.view_of()[start..stop]) ?? ""
     }
     if i>0 && i<stop && cell_at(row,i).cp==0 { i-=1 }
+    let out=std.text.with_capacity(stop-i)
     while i<stop {
         let cell=cell_at(row,i)
         if cell.cp!=0 {
@@ -58,15 +59,25 @@ priv fn append_mark(mut s:Screen,cp:u32) {
     expand_row(mut s.g.lines[i],s.g.w)
     if s.g.lines[i].cells[x].cp==0 && x>0 { x-=1 }
     let old=s.g.lines[i].cells[x]
-    let tail=s.suffixes[old.suffix.to_u64()].clone()
-    if tail.len()>96 { return }
-    std.text.push_scalar(mut tail,cp)
-    let id=s.ids.get(tail) ?? 0
-    if id==0 {
-        if s.suffixes.len()>=65535 { return }
-        id=s.suffixes.len().to_u16()
-        s.ids.insert(tail.clone(),id)
-        s.suffixes.push(move tail)
+    // Repeated grapheme extensions avoid rebuilding and hashing the tail.
+    // Each entry stores the full (scalar, previous suffix, resulting suffix)
+    // triple so a collision is just a cache miss.
+    let key=(cp.to_u64()<<16u32)|old.suffix.to_u64()
+    let bucket=(cp.to_u64()^old.suffix.to_u64())&63
+    let item=s.marks[bucket]
+    let id=(item&65535).to_u16()
+    if id==0 || item>>16u32!=key {
+        let tail=s.suffixes[old.suffix.to_u64()].clone()
+        if tail.len()>96 { return }
+        std.text.push_scalar(mut tail,cp)
+        id=s.ids.get(tail) ?? 0
+        if id==0 {
+            if s.suffixes.len()>=65535 { return }
+            id=s.suffixes.len().to_u16()
+            s.ids.insert(tail.clone(),id)
+            s.suffixes.push(move tail)
+        }
+        s.marks[bucket]=(key<<16u32)|id.to_u64()
     }
     s.g.lines[i].cells[x].suffix=id
     if old.flags&WIDE==0 && x+1<s.g.w && (cp==0xfe0f || (cp>=0x1f1e6 && cp<=0x1f1ff)) {
@@ -121,14 +132,19 @@ priv fn write_ascii(mut cells:[Cell],fg:u32,bg:u32,flags:u16,data:[u8]) -> u64 {
 @overflow(wrap)
 priv fn print_end(data:[u8],start:u64,end:u64) -> u64 {
     let i=start
-    while i+16<=end {
-        let lane=std.simd.u8x16.load(data,i)
-        if !std.simd.u8x16.in_range(lane,32,126).all() { break }
+    // Inspect full lanes even near the right margin. The first control
+    // or non-ASCII byte ends the run, clamped to the current row.
+    while i<end && i+16<=data.len() {
+        let v=std.simd.u8x16.load(data,i)
+        let rejected=std.simd.boolx16.bitmask(std.simd.u8x16.in_range(v,32,126)) ^ 65535u32
+        if rejected!=0 { return std.num.min(end,i+rejected.trailing_zeros().to_u64()) }
         i+=16
     }
+    if i>=end { return end }
     while i<end && data[i]>=32 && data[i]<127 { i+=1 }
     i
 }
+@inline(always)
 priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
     if g.pending { newline(mut g) }
     let i=live(g,g.y)
@@ -139,12 +155,29 @@ priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
         let end=print_end(data,start,stop)
         g.lines[i].text.push_bytes(data[start..end])
         let after=x+(end-start)
+        // Complete printable Latin-1 scalars can stay in the same style run.
+        while after<g.w && end+1<data.len() && (data[end]==194 || data[end]==195) {
+            let trail=data[end+1]
+            if trail&192!=128 || data[end]==194 && trail<160 { break }
+            g.lines[i].text.push_byte(if data[end]==195 { trail|64 } else { trail })
+            g.lines[i].latin=true
+            after+=1
+            end+=2
+            let next=print_end(data,end,end+std.num.min(data.len()-end,g.w-after))
+            g.lines[i].text.push_bytes(data[end..next])
+            after+=next-end
+            end=next
+        }
         g.lines[i].used=after
         g.pending=after==g.w && g.wrap
         g.x=std.num.min(g.w-1,after)
         touch(mut g,i)
         return end
     }
+    dense_ascii(mut g,i,x,cell,data,start,stop)
+}
+@inline(never)
+priv fn dense_ascii(mut g:Grid,i:u64,x:u64,cell:Cell,data:[u8],start:u64,stop:u64) -> u64 {
     expand_row(mut g.lines[i],g.w)
     fill_to(mut g.lines[i],x)
     cut_wide(mut g.lines[i],x)
@@ -165,6 +198,7 @@ priv fn graphics(b:u8) -> u32 {
         96 => 0x25c6,102 => 0xb0,103 => 0xb1,_ => b.to_u32(),
     }
 }
+
 test "row text preserves combining marks, ZWJ, flags and hidden text" {
     let s=screen(32,3,3)
     for cp in [101u32,0x301,0x1f469,0x200d,0x1f4bb,0x1f1f5,0x1f1f0] { glyph(mut s,cp) }

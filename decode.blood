@@ -98,6 +98,35 @@ priv fn scan_params(mut s:Screen,bytes:[u8],start:u64) -> u64 {
     i
 }
 
+// Decode complete scalars in place. Incomplete and malformed sequences
+// resume the existing byte stream state machine at the original lead.
+@inline(always)
+priv fn scalar_run(mut s:Screen,bytes:[u8],start:u64) -> u64 {
+    let i=start
+    while i+1<bytes.len() {
+        let b=bytes[i]
+        let t=bytes[i+1]
+        if b<194 || b>244 || t&192!=128 { break }
+        if b<224 {
+            let cp=((b&31).to_u32()<<6u32) | (t&63).to_u32()
+            glyph(mut s,cp)
+            i+=2
+        } else {
+            if i+2>=bytes.len() || bytes[i+2]&192!=128 { break }
+            let low=((t&63).to_u32()<<6u32) | (bytes[i+2]&63).to_u32()
+            if b<240 {
+                glyph(mut s,std.text.scalar_char(3,3,((b&15).to_u32()<<12u32)|low,true))
+                i+=3
+            } else {
+                if i+3>=bytes.len() || bytes[i+3]&192!=128 { break }
+                glyph(mut s,std.text.scalar_char(4,4,((b&7).to_u32()<<18u32)|(low<<6u32)|(bytes[i+3]&63).to_u32(),true))
+                i+=4
+            }
+        }
+    }
+    i
+}
+
 priv fn feed(mut s:Screen,bytes:[u8]) {
     let i:u64=0
     while i<bytes.len() {
@@ -121,10 +150,19 @@ priv fn feed(mut s:Screen,bytes:[u8]) {
             if b>=32 && b<127 {
                 if !s.lineart && !s.insert && !s.join {
                     i=ascii(mut s.g,bytes,i)
-                    s.graphic=bytes[i-1].to_u32()
+                    // Keep the last scalar for CSI REP. A compact run can
+                    // finish with a Latin-1 UTF-8 pair rather than ASCII.
+                    let last=bytes[i-1]
+                    s.graphic=if last>=128 && i>=2 && bytes[i-2]==195 { (last|64).to_u32() } else { last.to_u32() }
                     continue
                 }
                 glyph(mut s,if s.lineart { graphics(b) } else { b.to_u32() })
+            } else if b==13 && i+1<bytes.len() && bytes[i+1]==10 {
+                s.join=false
+                s.g.x=0
+                down(mut s.g)
+                i+=2
+                continue
             } else if b==27 && i+1<bytes.len() && bytes[i+1]==91 {
                 s.join=false
                 start_csi(mut s)
@@ -132,6 +170,8 @@ priv fn feed(mut s:Screen,bytes:[u8]) {
                 continue
             } else if b<32 { control_byte(mut s,b) }
             else if b>=194 && b<=244 {
+                let next=scalar_run(mut s,bytes,i)
+                if next!=i { i=next; continue }
                 s.want=if b<224 { 2 } else if b<240 { 3 } else { 4 }
                 s.len=1
                 s.cp=if b<224 { (b&31).to_u32() } else if b<240 { (b&15).to_u32() } else { (b&7).to_u32() }
