@@ -6,10 +6,11 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
     let a=std.os.args()
     if a.get_cloned(0)==.Some("--bench") { return decode_bench()? }
     if a.get_cloned(0)==.Some("--version") { std.sys.Stdio.write_out("BoltTerm $VERSION\n")?; return 0 }
-    if a.get_cloned(0)==.Some("--render-test") {
+    if a.get_cloned(0)==.Some("--render-test") || a.get_cloned(0)==.Some("--frame-bench") {
         provide { Mac,Draw } {
             let pool=Mac.make(Mac.pool())
             defer Mac.drain(pool)
+            if a.get_cloned(0)==.Some("--frame-bench") { return frame_bench()? }
             return render_test(a.contains("--show"))?
         }
     }

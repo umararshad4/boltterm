@@ -1,0 +1,60 @@
+namespace boltterm
+
+// Keep scene construction, output generation and warmup out of frame samples.
+// Include the snapshot, row damage checks, text rasterization and CA submission.
+priv fn frame_bench() -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.IoError } {
+    let parent=Mac.make(Mac.layers())
+    defer Mac.release(parent)
+    let m=metrics(14.0,2.0)
+    defer release_metrics(m)
+    let view=surface()
+    defer clear_surface(mut view)
+    transaction()
+    layout(mut view,parent,m,2.0,760.0,0.0,120,30)
+    finish_frame()
+    for kind in ["typing","counters","logs","dense"] {
+        let s=screen(120,30,10000)
+        let times:Vec<u64>=Vec.with_capacity(100)
+        let allocs:u64=0; let copies:u64=0; let stamp:u64=0
+        for i in 0..112u64 {
+            let pool=Mac.make(Mac.pool())
+            defer Mac.drain(pool)
+            if i==0 { feed(mut s,"\x1b[?25l") }
+            if kind=="typing" {
+                feed(mut s,"\x1b[?25h\x1b[1;1Hdev ❯  build --profile release --target local --watch --verbose  ${10000+i}")
+            } else {
+                for y in 0..30u64 {
+                    let pos="\x1b[${y+1};1H"
+                    let id=i*30+y+1000
+                    if kind=="counters" {
+                        feed(mut s,"$pos\x1b[36mworker-${y+10}\x1b[0m  [${id}] requests   running   GET /v1/workspaces/activity   \x1b[32m200 OK\x1b[0m   ${id}ms")
+                    } else if kind=="logs" {
+                        feed(mut s,"\r\n\x1b[32mINFO\x1b[0m id=$id · shard=${id%17}  action=update  \x1b[33m${(id*71)%7000}µs\x1b[0m  progress=${id%101}%  key=${id*15}")
+                    } else {
+                        let line=pos.clone()
+                        for k in 0..112u64 { line.push_byte((33+(id*91+k*109)%92).to_u8()) }
+                        feed(mut s,line)
+                    }
+                }
+            }
+            let a=std.perf.heap_allocs()
+            let c=std.perf.buffer_copies()
+            let begin=std.perf.now_ns()
+            let snapshot=frame_copy(s)
+            transaction()
+            render(mut view,snapshot,m,1,Selection {},true)
+            finish_frame()
+            let elapsed=std.perf.now_ns()-begin
+            if i==11 { stamp=view.redraws }
+            if i>=12 {
+                allocs+=std.perf.heap_allocs()-a
+                copies+=std.perf.buffer_copies()-c
+                times.push(elapsed)
+            }
+        }
+        times.sort()
+        if times.len()!=100 || view.redraws==stamp { return 2 }
+        std.sys.Stdio.write_out("$kind · p50 ${(times[49]+times[50])/2000} µs · p95 ${times[94]/1000} µs · p99 ${times[98]/1000} µs · allocs $allocs copies $copies rows ${view.redraws-stamp}\n")?
+    }
+    0
+}
