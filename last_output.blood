@@ -1,0 +1,39 @@
+namespace boltterm
+
+// OSC 133 markers identify boundaries only. Clipboard writes require a local
+// user action. Refuse to guess if the start rotated out of the history ring.
+priv fn last_output(s:Screen) -> str {
+    if s.alt { return "" }
+    let n=s.g.lines.len()
+    let end=n
+    let i=n
+    while i>0 {
+        i-=1
+        let row=s.g.lines[index(s.g,i)]
+        if row.output_start {
+            if end==n || row.prompt { return "" }
+            return copy_range(s,Selection {anchor:i*s.g.w,end:end*s.g.w})
+        }
+        if row.prompt {
+            if end!=n { return "" }
+            end=i
+        }
+    }
+    ""
+}
+
+test "last command excludes prompts, controls, soft wraps, running jobs and stale history" {
+    let s=screen(12,6,40)
+    feed(mut s,"\x1b]133;A\x07$ run\r\n\x1b]133;C\x07first long result\r\n\x1b[32msecond\x1b[0m\r\n")
+    assert last_output(s)==""
+    feed(mut s,"\x1b]133;A\x07$ ")
+    assert last_output(s)=="first long result\nsecond"
+    fit(mut s,20,7)
+    assert last_output(s)=="first long result\nsecond"
+    feed(mut s,"quiet\r\n\x1b]133;C\x07\x1b]133;A\x07$ ")
+    assert last_output(s)==""
+    feed(mut s,"run\r\n\x1b]133;C\x07")
+    for _ in 0..80 { feed(mut s,"more\r\n") }
+    feed(mut s,"\x1b]133;A\x07")
+    assert last_output(s)==""
+}

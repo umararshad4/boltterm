@@ -120,5 +120,9 @@ function _boltterm_precmd {
     if [[ $PWD != *[[:cntrl:]]* ]]; then printf '\033]7;file://localhost%s\007' "$PWD"; fi
   fi
 }
+function _boltterm_preexec {
+  if [[ -t 1 && $TERM_PROGRAM == BoltTerm ]]; then printf '\033]133;C\007'; fi
+}
+add-zsh-hook preexec _boltterm_preexec
 add-zsh-hook precmd _boltterm_precmd
 unset _bt_base _bt_dir _bt_plugin

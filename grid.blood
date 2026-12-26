@@ -12,7 +12,7 @@ priv struct Cell { cp:u32=32, fg:u32=INK, bg:u32=PAPER, flags:u16=0, suffix:u16=
 @derive(Copy)
 priv struct Run { start:u64, style:Cell }
 priv struct Row {
-    cells:Vec<Cell>, used:u64=0, wrapped:bool=false, rev:u64=0, prompt:bool=false,
+    cells:Vec<Cell>, used:u64=0, wrapped:bool=false, rev:u64=0, prompt:bool=false, output_start:bool=false,
     text:std.bytes.Bytes=std.bytes.Bytes.new(), uniform:Cell=Cell {}, runs:Vec<Run>=[], latin:bool=false
 }
 // Single-column Latin-1 uses one byte per cell plus color/style boundaries.
@@ -104,6 +104,7 @@ priv fn reset_line(mut g:Grid,i:u64) {
     g.lines[i].latin=false
     g.lines[i].wrapped=false
     g.lines[i].prompt=false
+    g.lines[i].output_start=false
     g.lines[i].used=0
     if g.style.bg!=PAPER {
         expand_row(mut g.lines[i],g.w)

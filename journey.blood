@@ -105,7 +105,8 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,2,"") { return 6 }
     if !contains_line(d.tabs[0].panes[0].s,"BoltTabExample.txt",true) { return 7 }
-    std.sys.Stdio.write_out("Tab completion passed\n")?
+    if last_output(d.tabs[0].panes[0].s)!="BoltTabExample.txt" { return 36 }
+    std.sys.Stdio.write_out("Tab completion and last output boundaries passed\n")?
     press(w,mut d,m,0,0,"echo history-suggestion")
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,3,"history-suggestion") { return 8 }

@@ -106,7 +106,11 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
     if kind==10 && Mac.mods(ev)&(CMD|SHIFT)==(CMD|SHIFT) && Mac.key(ev)==35 { action(w,mut d,m,28); return false }
     if kind==15 && Menu.subtype(ev)==2138 {
         let n=Menu.value(ev)
-        if n>=0 && n<=28 { action(w,mut d,m,n.to_u64()) }
+        if n>=0 && n<=30 { action(w,mut d,m,n.to_u64()) }
+        return false
+    }
+    if d.mode==0 && kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==8 && Mac.mods(ev)&(SHIFT|ALT)!=0 {
+        action(w,mut d,m,if Mac.mods(ev)&SHIFT!=0 { 29u64 } else { 30u64 })
         return false
     }
     if d.mode==2 {

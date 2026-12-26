@@ -17,6 +17,9 @@ priv fn osc(mut s:Screen) {
             s.prompt_count+=1
             let i=live(s.g,s.g.y)
             s.g.lines[i].prompt=true
+        } else if value=="C" || value.starts_with("C;") {
+            let i=live(s.g,s.g.y)
+            s.g.lines[i].output_start=true
         } else if value.starts_with("D;") { s.exit_code=std.num.parse_u64(value[2..value.len()]) ?? 0 }
     } else if tag=="10" && value=="?" { reply(mut s,"\x1b]10;rgb:dbdb/e2e2/eded\x1b\\") }
     else if tag=="11" && value=="?" { reply(mut s,"\x1b]11;rgb:1010/1313/1919\x1b\\") }

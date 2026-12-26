@@ -38,6 +38,7 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
     for j in 0..end {
         let pos=index(old,j)
         if old.lines[pos].prompt { row.prompt=true }
+        if old.lines[pos].output_start { row.output_start=true }
         let used=old.lines[pos].used
         let limit=if j==cursor { std.num.max(old.x+1,used) } else { used }
         for x in 0..limit {

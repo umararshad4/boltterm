@@ -75,6 +75,8 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     menu_item(sessions,target,18,"w",CMD)
     let edit=submenu(main,"Edit")
     menu_item(edit,target,15,"c",CMD)
+    menu_item(edit,target,29,"c",CMD|SHIFT)
+    menu_item(edit,target,30,"c",CMD|ALT)
     menu_item(edit,target,16,"v",CMD)
     menu_item(edit,target,21,"a",CMD)
     Menu.insert(edit,Menu.separator(Menu.items()))

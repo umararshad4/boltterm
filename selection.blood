@@ -73,10 +73,13 @@ priv fn clipboard_text() -> str needs { Mac } {
     to_text(Mac.read(Mac.board(Mac.pasteboard()),ns("public.utf8-plain-text")))
 }
 priv fn copy_to_board(text:str) needs { Mac } {
-    if text.is_empty() { return }
+    let _=write_clipboard(text)
+}
+priv fn write_clipboard(text:str) -> bool needs { Mac } {
+    if text.is_empty() { return false }
     let board=Mac.board(Mac.pasteboard())
     let _=Mac.clear(board)
-    let _=Mac.write(board,ns(text),ns("public.utf8-plain-text"))
+    Mac.write(board,ns(text),ns("public.utf8-plain-text"))!=0
 }
 priv fn confirm(message:str,note:str,action:str) -> bool needs { Mac } {
     let a=Mac.make(Mac.alert())
