@@ -24,20 +24,42 @@ priv fn load_prefs(home:str) -> Prefs needs { std.sys.Fs } {
     if !(st.kind is .File) || st.len>1024 { return Prefs {} }
     preferences(std.sys.Fs.read_text(path) ?? "")
 }
+priv fn apply_preference(mut saved:Prefs,size:u64,which:u64) {
+    match which {
+        22=> { saved.profile="fast" },
+        23=> { saved.profile="personal" },
+        24=> { saved.profile="omz" },
+        25=> { saved.greeting=!saved.greeting },
+        26=> { saved.size=size },
+        _=>{},
+    }
+}
 priv fn remember(mut d:Desk,which:u64) needs { std.sys.Fs,Mac } {
-    let profile=match which { 22 => "fast",23 => "personal",24 => "omz",_ => d.profile.clone() }
-    let greet=if which==25 { !d.show_greeting } else { d.show_greeting }
-    let toggle=if greet { "on" } else { "off" }
-    let body="profile=$profile\nsize=${d.size.to_u64()}\ngreeting=$toggle\n"
+    let saved=load_prefs(d.paths.home)
+    apply_preference(mut saved,d.size.to_u64(),which)
+    let toggle=if saved.greeting { "on" } else { "off" }
+    let body="profile=${saved.profile}\nsize=${saved.size}\ngreeting=$toggle\n"
     if (try std.sys.Fs.write_atomic(settings_path(d.paths.home),body)).is_err() {
-        let _=confirm("Couldn’t save preferences","Check access to the BoltTerm application support folder.","OK")
+        d.notice="Couldn’t save settings. Check folder permissions."
+        d.chrome=true
         return
     }
-    d.profile=move profile
-    d.show_greeting=greet
-    d.notice="Saved · ${d.profile} · ${d.size.to_u64()} pt · greeting $toggle"
+    if which>=22 && which<=24 { d.profile=saved.profile.clone() }
+    if which==25 { d.show_greeting=saved.greeting }
+    d.notice="Saved · ${saved.profile} · ${saved.size} pt · shortcuts $toggle"
+    d.saved=move saved
     d.chrome=true
 }
+test "saving a preference does not persist unrelated launch and zoom overrides" {
+    let saved=preferences("profile=fast\nsize=16\ngreeting=on")
+    apply_preference(mut saved,18,26)
+    assert saved.size==18 && saved.profile=="fast" && saved.greeting
+    apply_preference(mut saved,25,24)
+    assert saved.size==18 && saved.profile=="omz" && saved.greeting
+    apply_preference(mut saved,11,25)
+    assert saved.size==18 && saved.profile=="omz" && !saved.greeting
+}
+
 test "settings accept only supported profiles and sane sizes" {
     let a=preferences("profile=personal\nsize=17\ngreeting=off")
     assert a.profile=="personal" && a.size==17 && !a.greeting

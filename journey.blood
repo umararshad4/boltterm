@@ -205,7 +205,8 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     press(w,mut d,m,124,0,"")
     if load_prefs(d.paths.home).size!=15 { return 34 }
     press(w,mut d,m,123,0,"")
-    if load_prefs(d.paths.home).size!=14 { return 35 }
+    let saved=load_prefs(d.paths.home)
+    if saved.size!=14 || saved.profile!="fast" || !saved.greeting { return 35 }
     press(w,mut d,m,53,0,"")
     std.sys.Stdio.write_out("Tab picker and settings persistence passed\n")?
     if show_window {

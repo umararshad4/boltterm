@@ -60,6 +60,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
         let d=workspace(paths,dir,profile)
         d.show_greeting=greet
         d.size=pref.size.to_f64()
+        d.saved=move pref
         d.cols=cols; d.rows=rows
         if verify { return journey(mut d,demo)? }
         return desktop(mut d,command,demo)?

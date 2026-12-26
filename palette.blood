@@ -88,7 +88,7 @@ priv fn open_panel(mut d:Desk,panel:u8) {
     d.mode=2; d.panel=panel
     if panel==PANEL_TABS { d.choice=d.active }
     else if panel==PANEL_SETTINGS {
-        d.choice=match d.profile { "personal"=>1, "omz"=>2, _=>0 }
+        d.choice=match d.saved.profile { "personal"=>1, "omz"=>2, _=>0 }
     }
     d.page=sub(d.choice+1,page_size(popup_rect(d)))
 }
@@ -138,9 +138,9 @@ priv fn palette_scroll(mut d:Desk,dy:f64,precise:bool) {
 priv fn action_detail(d:Desk,n:u64) -> str {
     if n==22 || n==23 || n==24 {
         let profile=if n==22 { "fast" } else if n==23 { "personal" } else { "omz" }
-        return if d.profile==profile { "✓" } else { "" }
+        return if d.saved.profile==profile { "✓" } else { "" }
     }
-    if n==25 { return if d.show_greeting { "On" } else { "Off" } }
+    if n==25 { return if d.saved.greeting { "On" } else { "Off" } }
     if n==26 { return "${d.size.to_u64()} pt" }
     action_key(n)
 }
@@ -176,7 +176,7 @@ priv fn settings_row(c:Canvas,d:Desk,id:u64,y:f64,ink:u32,fill:u32) needs { Draw
         if selected { ui_label(c,"Default",w-77.0,y+14.0,12.0,ACCENT,true) }
     } else if id==25 {
         ui_label(c,"⌘",21.0,y+13.0,15.0,MUTED,false)
-        let yes=d.show_greeting
+        let yes=d.saved.greeting
         pill(c,w-62.0,y+9.0,35.0,20.0,10.0,if yes { ACCENT } else { 0x576171 })
         pill(c,w-(if yes { 45.0 } else { 60.0 }),y+11.0,16.0,16.0,8.0,if yes { 0x16392e } else { BRIGHT })
     } else {
@@ -332,11 +332,13 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
 }
 
 priv fn adjust_size(mut d:Desk,larger:bool) needs { Mac,std.sys.Fs } {
+    let previous=d.size
     let next=std.num.clamp(d.size+(if larger { 1.0 } else { -1.0 }),9.0,30.0)
     if next==d.size { return }
     d.size=next; d.layout=true
     remember(mut d,26)
     if d.notice.starts_with("Saved") { d.notice="Default size set to ${d.size.to_u64()} pt" }
+    else { d.size=previous }
 }
 priv fn panel_choose(w:Window,mut d:Desk,m:Metrics,id:u64) needs { Mac,Pty,std.sys.Fs } {
     if id>=64 {
