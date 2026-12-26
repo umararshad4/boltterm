@@ -1,0 +1,33 @@
+namespace boltterm
+
+// Time a complete request to a PTY child and return to the event loop
+// with a decoded redraw. No rendering, user history or desktop interaction.
+priv fn burst_bench() -> u8 needs { Pty,std.sys.Stdio,std.sys.Clock } fails { std.sys.IoError } {
+    let buf:[u8;65536]=[0;65536]
+    for size in [128u64,768,4096,12288] {
+        let payload=std.text.with_capacity(size)
+        for i in 0..size { payload.push_byte((65+i%26).to_u8()) }
+        let script="stty raw -echo || exit 1; printf '\\007'; while read -k 1 -u 0 key; do printf '\\033[H%s\\007' '$payload'; done"
+        let sh=provide { std.mem.Arena } { spawn("/tmp",["-dfc",script],120,30) ?? return 1 }
+        let p=Pane {shell:move sh,s:screen(120,30,1000),id:1,profile:"test"}
+        defer detach(mut p.shell)
+        let watch=Watch {fd:p.shell.fd}
+        let times:Vec<u64>=Vec.with_capacity(100)
+        for i in 0..109u64 {
+            p.s.bell=false
+            let begin=std.sys.Clock.now()
+            if i>0 { send(mut p.shell,"x") }
+            let received:u64=0
+            while !p.s.bell {
+                if p.shell.eof || std.sys.Clock.now()-begin>2000000000 || Pty.poll(mut watch,1,1500)<=0 { return 2 }
+                received+=drain_pane(mut p,mut buf,true)
+            }
+            let elapsed=std.sys.Clock.now()-begin
+            if i>0 && received!=size+4 { return 3 }
+            if i>=9 { times.push(elapsed) }
+        }
+        times.sort()
+        std.sys.Stdio.write_out("$size bytes · p50 ${(times[49]+times[50])/2000} µs · p95 ${times[94]/1000} µs · p99 ${times[98]/1000} µs\n")?
+    }
+    0
+}
