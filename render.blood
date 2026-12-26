@@ -47,15 +47,52 @@ priv fn muted(fg:u32) -> u32 {
     ((fg&0xfefefe)>>1u32)+((PAPER&0xfefefe)>>1u32)
 }
 
-priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,to:u64,caret:u64,shape:u32) needs { Mac,Draw } {
+// Cover short edits with a small number of cell spans. Overhangs are drawn
+// from neighboring cells into a device-aligned clip. Complex clusters fall
+// back to a full row because their ink can cross more than one boundary.
+@derive(Copy)
+priv struct Span { lo:u64=0,hi:u64=0 }
+@derive(Copy)
+priv struct Damage { areas:[Span;4]=[Span {};4],count:u64=0,full:bool=false }
+priv fn changed_cell(mut dirt:Damage,i:u64) {
+    if dirt.full { return }
+    let n=dirt.count
+    if n>0 && i<=dirt.areas[n-1].hi+8 {
+        dirt.areas[n-1].hi=i+1
+    } else if n<4 {
+        dirt.areas[n]=Span {lo:i,hi:i+1}
+        dirt.count+=1
+    } else { dirt.full=true }
+}
+priv fn difference(row:Row,previous:Vec<Cell>,width:u64) -> Damage {
+    let dirt=Damage {}
+    let total:u64=0
+    for k in 0..std.num.max(previous.len(),row.used) {
+        let prev=if k<previous.len() { previous[k] } else { Cell {} }
+        let current=if k<row.used { cell_at(row,k) } else { Cell {} }
+        if current==prev { continue }
+        if prev.suffix!=0 || current.suffix!=0 || prev.cp>=128 || current.cp>=128 || prev.cp==0 || current.cp==0 {
+            return Damage {full:true}
+        }
+        total+=1
+        if total>width/3 { return Damage {full:true} }
+        changed_cell(mut dirt,k)
+        if dirt.full { break }
+    }
+    dirt
+}
+
+priv fn paint_span(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,to:u64,caret:u64,shape:u32,left:u64,right:u64) needs { Mac,Draw } {
     if c.context==0 { return }
     box(c,0.0,0.0,c.width,m.ch,PAPER)
     if from<to { box(c,from.to_f64()*m.cw,0.0,(to-from).to_f64()*m.cw,m.ch,MARK) }
     let block=caret<width && (shape==1 || shape==2)
-    let i:u64=0
+    let i=left
+    if i<row.used && cell_at(row,i).cp==0 { i=sub(i,1) }
+    let limit=std.num.min(right,row.used)
     let codes:[u16;256]=[0;256]
     let points:[Point;256]=[Point {x:0.0,y:0.0};256]
-    while i<row.used {
+    while i<limit {
         let first=cell_at(row,i)
         let flags=first.flags
         let face_id:u64=(if flags&BOLD!=0 { 1u64 } else { 0u64 })+(if flags&ITALIC!=0 { 2u64 } else { 0u64 })
@@ -71,7 +108,7 @@ priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,t
         let complex=first.cp>=128 || first.suffix!=0
         if complex { i+=if flags&WIDE!=0 { 2 } else { 1 } }
         else {
-            while i<row.used && i-start<256 {
+            while i<limit && i-start<256 {
                 let ch=cell_at(row,i)
                 if ch.cp>=128 || ch.suffix!=0 || ch.fg!=first.fg || ch.bg!=first.bg || ch.flags!=flags ||
                     (i>=from && i<to)!=selected || (block && i==caret)!=under { break }
@@ -105,6 +142,22 @@ priv fn paint_row(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,t
             if caret>=row.used { box(c,x,0.0,m.cw,m.ch,ACCENT) }
         } else if shape==3 || shape==4 { box(c,x,1.0,m.cw,2.0,ACCENT) }
         else { box(c,x,1.0,2.0,m.ch-2.0,ACCENT) }
+    }
+}
+
+priv fn paint_damage(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b:u64,x:u64,shape:u32,dirt:Damage) needs { Mac,Draw } {
+    if c.context==0 { return }
+    if dirt.full {
+        paint_span(c,m,row,tails,width,a,b,x,shape,0,width)
+    } else {
+        for k in 0..dirt.count {
+            let l=sub(dirt.areas[k].lo,1)
+            let r=std.num.min(width,dirt.areas[k].hi+1)
+            Draw.save(c.context)
+            Draw.clip(c.context,Rect {x:l.to_f64()*m.cw,y:0.0,w:(r-l).to_f64()*m.cw,h:m.ch})
+            paint_span(c,m,row,tails,width,a,b,x,shape,sub(l,2),r+2)
+            Draw.restore(c.context)
+        }
     }
     publish_row(c)
 }
@@ -154,15 +207,14 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         // At high scroll rates a row can be invalidated and then reach the
         // same visual state before display. Compare actual cells, not hashes.
         let used=s.g.lines[i].used
-        if !force && old.from==a && old.to==b && old.caret==stamp && view.snapshots[y].len()==used {
-            let same=for k in 0..used {
-                if cell_at(s.g.lines[i],k)!=view.snapshots[y][k] { break false }
-            } else { true }
-            if same { view.rows[y].rev=rev; continue }
+        let dirt=Damage {full:true}
+        if !force && old.from==a && old.to==b && old.caret==stamp {
+            dirt=difference(s.g.lines[i],view.snapshots[y],s.g.w)
+            if !dirt.full && dirt.count==0 { view.rows[y].rev=rev; continue }
         }
         view.snapshots[y].clear()
         for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
-        paint_row(old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape)
+        paint_damage(old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt)
         view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
     }
