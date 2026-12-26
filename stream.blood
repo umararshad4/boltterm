@@ -43,11 +43,13 @@ priv fn frame_copy(s:Screen) -> Screen {
     move image
 }
 
-priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,now:u64) -> Option<Pane> needs { Intake } {
+priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,painted:std.sync.Atomic<u64>,now:u64) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
-    loop {
+    // Bit 0 returns the pane to AppKit. Bit 1 tells the UI that this
+    // decoder already consumed the terminal packet of the stream.
+    while painted.load(.Acquire)==0 {
         let more=pipe.recv() ?? break
-        if more.count==0 { break }
+        if more.count==0 { let _=painted.fetch_or(2,.Release); break }
         digest(mut p,more.bytes.view_of()[0..more.count],now)
         recycle(spare,move more)
         if !p.s.answer.is_empty() {
@@ -79,12 +81,12 @@ priv fn stream_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std
     p.dirty=false
     let _=ch.send(move p)
     scope {
-        let decoder=fork { stream_input(ch,pipe,spare,now) }
+        let decoder=fork { stream_input(ch,pipe,spare,painted,now) }
         transaction()
         render(mut sc.views[slot],frame.image,m,id,Selection {},d.focused)
         Mac.hide(sc.bars[slot].layer,1)
         finish_frame()
-        painted.store(1,.Release)
+        let _=painted.fetch_or(1,.Release)
         let ready=std.tasks.Task.join_ok(move decoder) ?? { d.quit=true; return }
         if !ready.s.answer.is_empty() {
             send(mut ready.shell,ready.s.answer.view_of())
@@ -129,7 +131,7 @@ test "a background decoder returns the complete grid and the correct terminal re
         let _=ch.send(move pane)
         let reference=screen(64,6,3000)
         scope {
-            let task=fork { stream_input(ch,pipe,spare,1) }
+            let task=fork { stream_input(ch,pipe,spare,std.sync.Atomic.new(0u64),1) }
             for k in 0..40u64 {
                 let text=""
                 for j in 0..100u64 {

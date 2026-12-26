@@ -21,17 +21,16 @@ priv fn recycle(spare:std.sync.Channel<Vec<u8>>,move part:Packet) {
     let _=spare.try_send(move bytes)
 }
 
-// Overlap reading and ANSI decoding during sustained output. The byte and packet
-// limits leave space for the end marker even before the UI starts reading.
-priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,drawing:bool,painted:std.sync.Atomic<u64>) needs { Intake } {
+// A lone busy pane may keep its reader across frames. Multiple sessions get
+// a short slice instead, so the other PTYs have regular chances to run.
+priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,continuous:bool,halt:std.sync.Atomic<u64>) needs { Intake } {
     let started=Intake.time(8)
-    let deadline=started+2600000
-    let ceiling=started+16000000
+    let deadline=started+(if continuous { 64000000u64 } else { 2600000u64 })
     let watcher=Watch {fd:fd}
-    let total:u64=0
-    let packets:u64=0
     let stop=false
-    while !stop && total<3145728 && packets<64 && Intake.time(8)<ceiling {
+    // Bound unread work rather than bytes already consumed. Never wait for
+    // the other task to run if the runtime must execute this fork inline.
+    while !stop && pipe.len()<16 && halt.load(.Acquire)==0 && Intake.time(8)<deadline {
         let block=next_buffer(spare)
         let used:u64=0
         let misses:u64=0
@@ -40,7 +39,7 @@ priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>
             reads+=1
             if reads&15==0 {
                 let now=Intake.time(8)
-                if now>=deadline && (!drawing || painted.load(.Acquire)!=0 || now>=ceiling) { stop=true; break }
+                if now>=deadline || halt.load(.Acquire)!=0 { stop=true; break }
             }
             let n=Intake.read(fd,mut block.items.slice_mut(used,SLOT_SIZE),SLOT_SIZE-used)
             if n>0 { used+=n.to_u64(); misses=0 }
@@ -49,8 +48,6 @@ priv fn pump(fd:i32,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>
             else if n==0 || Intake.time(8)>=deadline || Intake.poll(mut watcher,1,1)<=0 { stop=true; break }
         }
         if used>0 {
-            total+=used
-            packets+=1
             let _=pipe.send(Packet {bytes:move block,count:used})
         } else { let _=spare.try_send(move block) }
     }
@@ -82,5 +79,29 @@ test "a backlogged producer cannot reorder bytes, strand the reader or lose the 
             }
             assert count==n.to_u64() && pipe.len()==0 && spare.len()<=8
         }
+    }
+}
+
+test "an event stops the reader without consuming or dropping a pending packet" {
+    provide { Pty,Intake } {
+        let pair:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut pair)==0
+        defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
+        for fd in pair { assert Pty.flags(fd,4,4)==0 }
+        let pipe=std.sync.Channel.new<Packet>(65)
+        let spare=std.sync.Channel.new<Vec<u8>>(8)
+        defer std.sync.Channel.release(move pipe)
+        defer std.sync.Channel.release(move spare)
+        let halt=std.sync.Atomic.new(1u64)
+        assert Intake.write(pair[1],"pending",7)==7
+        pump(pair[0],pipe,spare,true,halt)
+        let marker=pipe.recv() ?? {assert false;return}
+        assert marker.count==0
+        halt.store(0,.Release)
+        pump(pair[0],pipe,spare,true,halt)
+        let part=pipe.recv() ?? {assert false;return}
+        assert part.count==7 && std.text.from_utf8_slice(part.bytes.view_of()[0..part.count])?=="pending"
+        let end=pipe.recv() ?? {assert false;return}
+        assert end.count==0 && pipe.len()==0
     }
 }

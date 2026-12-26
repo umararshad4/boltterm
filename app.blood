@@ -242,6 +242,10 @@ priv fn output(mut d:Desk,mut buf:[u8],now:u64) -> bool needs { Pty,std.sys.Cloc
     any
 }
 
+priv fn has_input(w:Window,mode:Obj) -> bool needs { Mac } {
+    Mac.event(w.app,std.u64.MAX,Mac.until(Mac.date(),0.0),mode,0)!=0
+}
+
 priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     let profile=d.profile.clone()
     let cols=if d.cols!=0 { d.cols } else { 124u64 }
@@ -299,23 +303,44 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
         if !d.layout && d.tabs[t].panes[k].batch>=16384 {
             let fd=d.tabs[t].panes[k].shell.fd
             let before=d.tabs[t].panes[k].s.prompt_count
-            let overlap=frame && stream_eligible(d,w,m)
-            let painted=std.sync.Atomic.new(0u64)
+            let continuous=d.tabs.len()==1 && d.tabs[t].panes.len()==1
+            let halt=std.sync.Atomic.new(0u64)
             scope {
-                let task=fork { pump(fd,pipe,spare,overlap,painted) }
-                if overlap { stream_and_draw(mut d,mut sc,mut staging,m,ch,pipe,spare,painted,now) }
-                else {
-                    if frame { paint(w,mut d,mut sc,mut m,now) }
-                    loop {
-                        let more=pipe.recv() ?? break
-                        if more.count==0 { break }
-                        absorb(mut d.tabs[t].panes[k],more.bytes.view_of()[0..more.count],now)
-                        recycle(spare,move more)
+                let task=fork { pump(fd,pipe,spare,continuous,halt) }
+                let due=frame
+                let check=now+1000000
+                let stamp=now
+                loop {
+                    if due {
+                        if stream_eligible(d,w,m) {
+                            let painted=std.sync.Atomic.new(0u64)
+                            stream_and_draw(mut d,mut sc,mut staging,m,ch,pipe,spare,painted,stamp)
+                            if d.quit || painted.load(.Acquire)&2!=0 { break }
+                        } else { paint(w,mut d,mut sc,mut m,stamp) }
                     }
+                    let more=pipe.recv() ?? break
+                    if more.count==0 { break }
+                    absorb(mut d.tabs[t].panes[k],more.bytes.view_of()[0..more.count],stamp)
+                    recycle(spare,move more)
+                    stamp=std.sys.Clock.now()
+                    if continuous && stamp>=check {
+                        // Peek without consuming the event. Let the ordinary
+                        // dispatcher handle it once the producer has joined.
+                        if has_input(w,mode) {
+                            halt.store(1,.Release)
+                        }
+                        check=stamp+1000000
+                    }
+                    due=stamp>=next && halt.load(.Acquire)==0
+                    if due { next=stamp+8000000 }
                 }
                 std.tasks.Task.join_ok(move task)
             }
             if d.quit { break }
+            // An extended stream can cross a frame boundary. Keep the last
+            // dirty rows on the active timer until they have been presented.
+            now=std.sys.Clock.now()
+            last=now
             output_events(mut d,t,k,before,now)
         } else if frame { paint(w,mut d,mut sc,mut m,now) }
         if changed && now<events { continue }
