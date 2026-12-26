@@ -18,7 +18,7 @@ priv fn refocus(mut d:Desk,i:u64) {
 }
 priv fn add_shell(mut d:Desk,profile:str,split:bool,stacked:bool,m:Metrics) needs { Pty,std.sys.Fs } {
     let w=width_in(d.w-PAD*2.0,m.cw)
-    let h=height_in(d.h-TOP-FOOT-6.0,m.ch)
+    let h=height_in(d.h-TOP-FOOT-20.0,m.ch)
     if !spawn_pane(mut d,split,stacked,profile,[],w,h) {
         d.notice=if split && d.tabs[d.active].panes.len()>1 { "Two panes per tab · use ⌘T for another" }
             else if d.tabs.len()>=24 { "Tab limit reached" } else { "Could not open a shell" }
@@ -100,6 +100,7 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
 
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    if !d.started && kind==10 { d.started=true; d.chrome=true }
     if (kind==10 || kind==1) && !d.notice.is_empty() { d.notice=""; d.chrome=true }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==43 { action(w,mut d,m,27); return false }
     if kind==10 && Mac.mods(ev)&(CMD|SHIFT)==(CMD|SHIFT) && Mac.key(ev)==35 { action(w,mut d,m,28); return false }
@@ -186,6 +187,7 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
         render(mut sc.views[j],p.s,m,p.id,p.sel,focused && j==d.tabs[t].focus)
         scroll_bar(sc.bars[j],p)
     }
+    if sc.hints.is_some() || !d.started && d.show_greeting { paint_hints(mut sc,d,w.root) }
     if d.chrome { paint_chrome(sc,d); overlay(mut sc,d,w.root); d.chrome=false }
     finish_frame()
 }
@@ -231,7 +233,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let m=metrics(d.size,Mac.scale(w.win))
     defer release_metrics(m)
     if d.cols!=0 {
-        Mac.resize(w.win,Size {w:std.f64.ceil(d.cols.to_f64()*m.cw+PAD*2.0),h:d.rows.to_f64()*m.ch+TOP+FOOT+6.0})
+        Mac.resize(w.win,Size {w:std.f64.ceil(d.cols.to_f64()*m.cw+PAD*2.0),h:d.rows.to_f64()*m.ch+TOP+FOOT+20.0})
         Mac.center(w.win)
         let initial=Mac.bounds(w.view)
         d.w=initial.w; d.h=initial.h

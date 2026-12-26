@@ -7,7 +7,7 @@ priv const BRIGHT:u32=0xeff4fa
 
 priv struct Scene {
     top:Canvas,foot:Canvas,views:Vec<Surface>,divider:Option<Canvas>=.None,
-    popup:Option<Canvas>=.None,shade:Option<Canvas>=.None,bars:Vec<Canvas>,
+    hints:Option<Canvas>=.None,popup:Option<Canvas>=.None,shade:Option<Canvas>=.None,bars:Vec<Canvas>,
     height:f64=0.0,size:f64=0.0,scale:f64=0.0,split:f64=0.0,stacked:bool=false
 }
 priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
@@ -17,6 +17,7 @@ priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
 }
 priv fn release_scene(mut sc:Scene) needs { Draw,Mac } {
     dispose(sc.top); dispose(sc.foot)
+    if sc.hints is .Some(c) { dispose(c) }
     if sc.popup is .Some(c) { dispose(c) }
     if sc.shade is .Some(c) { dispose(c) }
     if sc.divider is .Some(c) { dispose(c) }

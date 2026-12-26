@@ -11,14 +11,14 @@ priv struct Desk {
     w:f64=1090.0,h:f64=710.0,size:f64=14.0,scale:f64=2.0,focused:bool=true,
     layout:bool=true,chrome:bool=true,quit:bool=false,retired:Vec<i32>,
     notice:str="",mode:u8=0,panel:u8=0,selected:bool=false,caret:u64=std.u64.MAX,query:str="",choice:u64=0,page:u64=0,wheel:f64=0.0,anchor:u64=0,dragging:bool=false,
-    dividing:bool=false,hover:i64= -1,flash:u64=0,show_greeting:bool=true,
+    dividing:bool=false,hover:i64= -1,flash:u64=0,show_greeting:bool=true,started:bool=false,
     cols:u64=0,rows:u64=0
 }
 priv fn workspace(paths:Paths,dir:str,profile:str) -> Desk {
     Desk {tabs:[],paths:paths.clone(),dir:dir.clone(),profile:profile.clone(),retired:[]}
 }
 priv fn bounds(d:Desk,k:u64) -> Rect {
-    let area=Rect {x:PAD,y:TOP,w:d.w-2.0*PAD,h:d.h-TOP-FOOT-6.0}
+    let area=Rect {x:PAD,y:TOP+10.0,w:d.w-2.0*PAD,h:d.h-TOP-FOOT-20.0}
     let tab=d.tabs[d.active]
     if tab.panes.len()==1 { return area }
     if tab.stacked {
@@ -51,10 +51,6 @@ priv fn spawn_pane(mut d:Desk,split:bool,stacked:bool,profile:str,cmd:Vec<str>,c
         else { provide { std.mem.Arena } { spawn_program(cwd,cmd[0],cmd.slice(1,cmd.len()),cols,rows) ?? return false } }
     let pane=Pane { shell:move sh,s:screen(cols,rows,10000),id:d.next_id,profile:if cmd.is_empty() { profile.clone() } else { "exec" } }
     d.next_id+=1
-    if d.tabs.is_empty() && d.show_greeting && cmd.is_empty() {
-        feed(mut pane.s,"\r\n  \x1b[1;38;2;119;228;177mϟ  BoltTerm\x1b[0m  \x1b[38;2;126;140;160m${VERSION}\x1b[0m\r\n\r\n")
-        feed(mut pane.s,"  \x1b[38;2;137;154;176m⌘P  Commands     ⌘T  Tab     ⌘D  Split     ⌘F  Find\x1b[0m\r\n\r\n")
-    }
     if split {
         d.tabs[d.active].stacked=stacked
         d.tabs[d.active].panes.push(move pane)

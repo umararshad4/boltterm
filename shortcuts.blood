@@ -1,0 +1,79 @@
+namespace boltterm
+
+// First-use controls live outside the text grid. Copy, search and PTY
+// applications should never see the application's keyboard hints.
+priv fn shortcuts_visible(d:Desk) -> bool {
+    if !d.show_greeting || d.started || d.mode!=0 || d.next_id!=2 || d.h<310.0 || d.w<435.0 { return false }
+    let p=d.tabs[d.active].panes[0]
+    if p.profile=="exec" || p.s.alt || p.s.mouse!=0 || p.s.prompt_count!=1 { return false }
+    let g=p.s.g
+    if g.scrolls!=0 || g.h<8 || g.y+6>=g.h { return false }
+    for j in g.h-6..g.h {
+        if g.lines[visible(g,j)].used!=0 { return false }
+    }
+    true
+}
+priv fn hint_count(d:Desk) -> u64 { if d.w>=600.0 { 4 } else { 3 } }
+priv fn hint_rect(d:Desk) -> Rect {
+    let width=hint_count(d).to_f64()*121.0+52.0
+    Rect {x:std.f64.floor((d.w-width)/2.0),y:FOOT+24.0,w:width,h:46.0}
+}
+priv fn hint_hit(d:Desk,x:f64,y:f64) -> i64 {
+    if !shortcuts_visible(d) { return -1 }
+    let r=hint_rect(d)
+    let local=x-r.x-6.0
+    if local<0.0 || x>=r.x+r.w-5.0 || y<r.y+4.0 || y>=r.y+r.h-4.0 { return -1 }
+    let i=std.num.min(hint_count(d),(local/121.0).to_u64())
+    if i==hint_count(d) { -25 } else { -20-i.to_i64() }
+}
+priv fn hint_action(n:i64) -> u64 {
+    match n { -20=>20,-21=>0,-22=>1,-23=>3,_=>99 }
+}
+priv fn paint_hints(mut sc:Scene,d:Desk,root:Obj) needs { Mac,Draw } {
+    if !shortcuts_visible(d) {
+        if sc.hints is .Some(c) { dispose(c); sc.hints=.None }
+        return
+    }
+    let rect=hint_rect(d)
+    if sc.hints.is_none() {
+        let c=canvas(root,rect,d.scale)
+        Mac.rounded(c.layer,12.0)
+        Mac.clip(c.layer,1)
+        sc.hints=.Some(c)
+    } else if !d.chrome { return }
+    let c=sc.hints ?? return
+    box(c,0.0,0.0,c.width,c.height,0x303746)
+    pill(c,1.0,1.0,c.width-2.0,44.0,11.0,0x181d26)
+    for j in 0..hint_count(d) {
+        let x=6.0+j.to_f64()*121.0
+        let id= -20-j.to_i64()
+        let over=d.hover==id
+        if over { pill(c,x,6.0,120.0,34.0,7.0,0x25443f) }
+        let text=match j { 0=>"Actions",1=>"New tab",2=>"Split",_=>"Find" }
+        ui_label(c,text,x+10.0,18.5,12.5,if over { ACCENT } else { BRIGHT },false)
+        keycap(c,action_key(hint_action(id)),x+110.0,12.5,over)
+    }
+    box(c,rect.w-42.0,12.0,1.0,22.0,RULE)
+    ui_label(c,"×",rect.w-28.0,17.5,16.0,if d.hover== -25 { BRIGHT } else { MUTED },false)
+    show(c)
+}
+
+test "shortcut controls occupy no terminal cells and leave when work begins" {
+    let d=workspace(Paths {home:"",root:"",original:""},"","fast")
+    let s=screen(60,12,12)
+    let shell=Shell {pid:0,fd: -1,queue:std.bytes.Bytes.new()}
+    d.tabs.push(Tab {panes:[Pane {shell:move shell,s:move s,id:1,profile:"fast"}]})
+    d.next_id=2
+    assert !shortcuts_visible(d)
+    feed(mut d.tabs[0].panes[0].s,"\x1b]133;A\x07~/demo ❯ ")
+    for width in [450u64,800,1220] {
+        d.w=width.to_f64()
+        let r=hint_rect(d)
+        assert r.x>=0.0 && r.x+r.w<d.w
+        assert hint_hit(d,r.x+20.0,r.y+18.0)== -20
+        assert hint_hit(d,r.x+r.w-22.0,r.y+18.0)== -25
+    }
+    assert locate(d.tabs[0].panes[0].s,"Actions",0,false).is_none()
+    d.started=true
+    assert !shortcuts_visible(d)
+}
