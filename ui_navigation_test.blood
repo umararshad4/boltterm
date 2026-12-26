@@ -105,3 +105,20 @@ test "the scroll target follows the pointer independently of keyboard focus and 
     d.tabs[0].zoomed=true
     assert pointer_target(d.tabs[0],600.0,310.0)==0
 }
+
+test "overlay pointer gestures cannot reach clipboard or mouse-tracking sessions" {
+    let d=example_tabs(1)
+    open_panel(mut d,PANEL_SETTINGS)
+    assert intercept_panel_mouse(mut d,3)
+    assert intercept_panel_mouse(mut d,7)
+    dismiss_panel(mut d)
+    assert intercept_panel_mouse(mut d,4)
+    assert !intercept_panel_mouse(mut d,3) && !intercept_panel_mouse(mut d,4)
+    open_panel(mut d,PANEL_ACTIONS)
+    assert !intercept_panel_mouse(mut d,1)
+    dismiss_panel(mut d)
+    assert intercept_panel_mouse(mut d,6) && intercept_panel_mouse(mut d,2)
+    assert !intercept_panel_mouse(mut d,1) && !intercept_panel_mouse(mut d,2)
+    open_panel(mut d,PANEL_TABS)
+    assert intercept_panel_mouse(mut d,2) && intercept_panel_mouse(mut d,4)
+}

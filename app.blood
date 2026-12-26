@@ -100,8 +100,30 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     true
 }
 
+// Route the whole gesture to its owner, even when mouse-down closes a
+// panel before the corresponding drag or release is delivered.
+priv fn intercept_panel_mouse(mut d:Desk,kind:u64) -> bool {
+    let open=d.mode==2
+    if kind==1 { d.panel_left=open; return false }
+    if kind==3 { d.panel_right=open; return open }
+    if kind==2 {
+        let swallow=open || d.panel_left
+        d.panel_left=false
+        return swallow
+    }
+    if kind==4 {
+        let swallow=open || d.panel_right
+        d.panel_right=false
+        return swallow
+    }
+    if kind==6 { return open || d.panel_left }
+    if kind==7 { return open || d.panel_right }
+    false
+}
+
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    if intercept_panel_mouse(mut d,kind) { return false }
     if !d.started && kind==10 { d.started=true; d.chrome=true }
     if (kind==10 || kind==1) && !d.notice.is_empty() { d.notice=""; d.chrome=true }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==43 { action(w,mut d,m,27); return false }
@@ -138,7 +160,6 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
             else { palette_scroll(mut d,Mac.dy(ev),Mac.precise(ev)!=0) }
             return false
         }
-        if kind==6 { return false }
     }
     if d.mode==1 && kind==1 {
         let at=Mac.location(ev)
