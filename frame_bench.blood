@@ -13,6 +13,7 @@ priv fn frame_bench() -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.IoE
     layout(mut view,parent,m,2.0,760.0,0.0,120,30)
     finish_frame()
     for kind in ["typing","counters","logs","dense"] {
+        let staging=stage()
         let s=screen(120,30,10000)
         let times:Vec<u64>=Vec.with_capacity(100)
         let allocs:u64=0; let copies:u64=0; let stamp:u64=0
@@ -40,9 +41,9 @@ priv fn frame_bench() -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.IoE
             let a=std.perf.heap_allocs()
             let c=std.perf.buffer_copies()
             let begin=std.perf.now_ns()
-            let snapshot=frame_copy(s)
+            capture(mut staging,s,1)
             transaction()
-            render(mut view,snapshot,m,1,Selection {},true)
+            render(mut view,staging.image,m,1,Selection {},true)
             finish_frame()
             let elapsed=std.perf.now_ns()-begin
             if i==11 { stamp=view.redraws }

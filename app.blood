@@ -240,6 +240,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let mode=ns("kCFRunLoopDefaultMode")
     let b=bridge(mode)
     defer close_bridge(b)
+    let staging=stage()
     let ch=std.sync.Channel.new<Pane>(1)
     defer std.sync.Channel.release(move ch)
     let pipe=std.sync.Channel.new<Packet>(65)
@@ -279,7 +280,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             let painted=std.sync.Atomic.new(0u64)
             scope {
                 let task=fork { pump(fd,pipe,spare,overlap,painted) }
-                if overlap { stream_and_draw(mut d,mut sc,m,ch,pipe,spare,painted,now) }
+                if overlap { stream_and_draw(mut d,mut sc,mut staging,m,ch,pipe,spare,painted,now) }
                 else {
                     if frame { paint(w,mut d,mut sc,mut m,now) }
                     loop {

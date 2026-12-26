@@ -1,20 +1,46 @@
 namespace boltterm
 
-// A renderer needs a stable viewport, not a copy of all 10,000 history rows.
-// Keep the live screen and PTY on a single owner until the decoder joins.
-priv fn frame_copy(s:Screen) -> Screen {
-    let rows:Vec<Row>=Vec.with_capacity(s.g.h)
+// One viewport owned by the UI thread. Reuse its storage on every frame,
+// including frames where the decoder changes all visible rows.
+priv struct Stage { image:Screen,owner:u64=0 }
+priv fn stage() -> Stage { Stage {image:screen(1,1,0)} }
+
+priv fn stage_row(mut dst:Row,src:Row) {
+    dst.used=src.used
+    dst.rev=src.rev
+    let cells=dst.cells.view_of_mut()
+    for x in 0..src.used { cells[x]=cell_at(src,x) }
+}
+priv fn capture(mut target:Stage,s:Screen,id:u64) {
+    let same=target.owner==id && target.image.generation==s.generation &&
+        target.image.g.w==s.g.w && target.image.g.h==s.g.h
+    if !same {
+        if target.image.g.w!=s.g.w || target.image.g.h!=s.g.h { target.image.g=grid(s.g.w,s.g.h,0) }
+        target.image.suffixes.clear()
+    }
+    // The suffix table is append-only within a screen generation.
+    while target.image.suffixes.len()<s.suffixes.len() {
+        let index=target.image.suffixes.len()
+        target.image.suffixes.push(s.suffixes[index].clone())
+    }
     for y in 0..s.g.h {
         let row=s.g.lines[visible(s.g,y)]
-        let cells:Vec<Cell>=Vec.with_capacity(row.used)
-        for x in 0..row.used { cells.push(cell_at(row,x)) }
-        rows.push(Row {cells:move cells,used:row.used,rev:row.rev})
+        if same && target.image.g.lines[y].rev==row.rev { continue }
+        stage_row(mut target.image.g.lines[y],row)
     }
-    let g=Grid {w:s.g.w,h:s.g.h,lines:move rows,cap:s.g.h,bottom:s.g.h-1,
-        x:s.g.x,y:s.g.y,scrolls:s.g.scrolls}
-    Screen {g:move g,spare:grid(1,1,0),history:0,answer:std.bytes.Bytes.new(),
-        suffixes:s.suffixes.slice(0,s.suffixes.len()),ids:Map.new(),osc:std.bytes.Bytes.new(),
-        generation:s.generation,shape:s.shape,cursor:s.cursor}
+    target.owner=id
+    target.image.generation=s.generation
+    target.image.g.x=s.g.x
+    target.image.g.y=s.g.y
+    target.image.g.scrolls=s.g.scrolls
+    target.image.cursor=s.cursor
+    target.image.shape=s.shape
+}
+priv fn frame_copy(s:Screen) -> Screen {
+    let frame=stage()
+    capture(mut frame,s,1)
+    let Stage {image,..}=move frame
+    move image
 }
 
 priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,now:u64) -> Option<Pane> needs { Intake } {
@@ -43,18 +69,18 @@ priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
     rect.w==d.w && rect.h==d.h && d.scale==Mac.scale(w.win)
 }
 
-priv fn stream_and_draw(mut d:Desk,mut sc:Scene,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,painted:std.sync.Atomic<u64>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
+priv fn stream_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spare:std.sync.Channel<Vec<u8>>,painted:std.sync.Atomic<u64>,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks } {
     let t=d.active
     let k=d.tabs[t].focus
     let p=d.tabs[t].panes.swap_remove(k) ?? return
     let id=p.id
-    let frame=frame_copy(p.s)
+    capture(mut frame,p.s,id)
     p.dirty=false
     let _=ch.send(move p)
     scope {
         let decoder=fork { stream_input(ch,pipe,spare,now) }
         transaction()
-        render(mut sc.views[k],frame,m,id,Selection {},d.focused)
+        render(mut sc.views[k],frame.image,m,id,Selection {},d.focused)
         Mac.hide(sc.bars[k].layer,1)
         finish_frame()
         painted.store(1,.Release)
@@ -126,4 +152,24 @@ test "a background decoder returns the complete grid and the correct terminal re
             assert n>0 && std.text.from_utf8_slice(reply[0..n.to_u64()])?==reference.answer.to_str()?
         }
     }
+}
+
+test "stable snapshots require no Blood allocations and invalidate across panes" {
+    let a=screen(80,8,10); let b=screen(80,8,10)
+    let slot=stage()
+    feed(mut a,"λe\u{301}\r\nfirst")
+    feed(mut b,"λe\u{302}\r\nother")
+    capture(mut slot,a,1)
+    let start=std.perf.heap_allocs()
+    for _ in 0..50u64 {
+        feed(mut a,"\rupdated")
+        capture(mut slot,a,1)
+    }
+    assert std.perf.heap_allocs()==start
+    capture(mut slot,b,2)
+    assert row_text(slot.image.g.lines[0],slot.image.suffixes,0,80)=="λê"
+    assert row_text(slot.image.g.lines[1],slot.image.suffixes,0,80)=="other"
+    fit(mut b,27,11)
+    capture(mut slot,b,2)
+    assert slot.image.g.w==27 && slot.image.g.lines.len()==11
 }
