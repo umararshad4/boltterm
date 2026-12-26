@@ -224,6 +224,7 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
         let since=d.tabs[t].panes[j].sync_start
         if since>0 && now>=since && now-since<150000000 { continue }
         d.tabs[t].panes[j].dirty=false
+        d.tabs[t].panes[j].answering=false
         let p=d.tabs[t].panes[j]
         render(mut sc.views[slot],p.s,m,p.id,p.sel,focused && j==d.tabs[t].focus)
         scroll_bar(sc.bars[slot],p)
@@ -332,6 +333,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
         }
         let t=d.active
         let k=d.tabs[t].focus
+        let queries=d.tabs[t].panes[k].dirty && d.tabs[t].panes[k].answering
         if !d.layout && d.tabs[t].panes[k].batch>=16384 {
             let fd=d.tabs[t].panes[k].shell.fd
             let before=d.tabs[t].panes[k].s.prompt_count
@@ -374,12 +376,18 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             now=std.sys.Clock.now()
             last=now
             output_events(mut d,t,k,before,now)
+        } else if frame && queries && b.watcher!=0 && stream_eligible(d,w,m) {
+            reply_and_draw(mut d,mut sc,mut staging,m,ch,b,now)
+            if d.quit { break }
+            now=std.sys.Clock.now()
+            if d.tabs[t].panes[k].batch>0 { last=now; changed=true }
         } else if frame { paint(w,mut d,mut sc,mut m,now) }
         // Show the first frame before building menus, but install every
         // command before dispatching the first AppKit event.
         if first { menu_bar(w.app); first=false }
         if changed && now<events { continue }
-        events=now+750000
+        // Amortize empty AppKit checks only during active reply bursts.
+        events=now+(if queries && changed { 1500000u64 } else { 750000u64 })
         if !changed && now-last<10000000 {
             let tab=d.tabs[d.active]
             let watcher=Watch {fd:tab.panes[tab.focus].shell.fd}

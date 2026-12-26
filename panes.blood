@@ -3,7 +3,7 @@ namespace boltterm
 priv struct Pane {
     shell:Shell, s:Screen, id:u64, profile:str, sel:Selection=Selection {},
     rect:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0}, scrolled:f64=0.0,
-    batch:u64=0,sync_start:u64=0, dirty:bool=true, last_output:u64=0
+    batch:u64=0,answering:bool=false,sync_start:u64=0, dirty:bool=true, last_output:u64=0
 }
 priv struct Tab { panes:Vec<Pane>,focus:u64=0,zoomed:bool=false,stacked:bool=false, split:f64=0.5 }
 priv struct Desk {
@@ -132,6 +132,8 @@ priv fn drain_pane(mut p:Pane,mut buf:[u8],focused:bool) -> u64 needs { Pty,std.
         let slice=if replied && focused { REPLY_SLICE_NS } else { budget }
         if bytes>=limit || std.sys.Clock.now()-start>=slice { break }
     }
+    // Preserve a pending reply across empty reads until the frame is drawn.
+    if bytes>0 { p.answering=replied && focused }
     p.batch=bytes
     bytes
 }
@@ -150,6 +152,7 @@ priv fn digest(mut p:Pane,data:[u8],now:u64) {
     let headroom=p.s.g.cap-p.s.g.lines.len()
     let generation=p.s.generation
     feed(mut p.s,data)
+    p.answering=false
     p.dirty=true
     p.last_output=now
     if p.s.generation!=generation {
