@@ -59,6 +59,10 @@ if [[ $BOLTTERM_PROFILE != personal ]]; then
   zstyle ':completion:*' matcher-list '' 'm:{a-zA-Z}={A-Za-z}'
   zmodload -i zsh/complist
 fi
+# Prime only zoxide, avoiding a full PATH hash on the first commands lookup.
+if [[ $BOLTTERM_PROFILE == fast ]] && (( ! $+functions[z] && ! $+aliases[z] )); then
+  builtin hash zoxide 2>/dev/null || :
+fi
 # Respect an existing zoxide --cmd cd setup, without a second chpwd hook.
 if (( ! $+functions[z] && ! $+aliases[z] && $+commands[zoxide] )); then
   if (( $+functions[__zoxide_z] )); then
@@ -82,6 +86,23 @@ if (( ! $+functions[_zsh_autosuggest_start] )); then
   for _bt_plugin in "$HOME/.config/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh" /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
     if [[ -r $_bt_plugin ]]; then
       source "$_bt_plugin"
+      if [[ $BOLTTERM_PROFILE == fast ]]; then
+        # Fast has a fixed widget set. Bind once instead of wrapping ~190
+        # widgets again before each prompt. Small in-memory histories scan
+        # faster than a fork per key. Retain the async worker for large ones.
+        typeset -g ZSH_AUTOSUGGEST_MANUAL_REBIND=1
+        if (( ${+ZSH_AUTOSUGGEST_USE_ASYNC} )); then
+          function _boltterm_suggest_mode {
+            if (( HISTCMD <= 1000 )); then
+              unset ZSH_AUTOSUGGEST_USE_ASYNC
+            else
+              typeset -g ZSH_AUTOSUGGEST_USE_ASYNC=
+              add-zsh-hook -d precmd _boltterm_suggest_mode
+            fi
+          }
+          add-zsh-hook precmd _boltterm_suggest_mode
+        fi
+      fi
       bindkey '^[[C' forward-char
       bindkey '^F' forward-char
       break
