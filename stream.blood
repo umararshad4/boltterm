@@ -8,8 +8,20 @@ priv fn stage() -> Stage { Stage {image:screen(1,1,0)} }
 priv fn stage_row(mut dst:Row,src:Row) {
     dst.used=src.used
     dst.rev=src.rev
-    let cells=dst.cells.view_of_mut()
-    for x in 0..src.used { cells[x]=cell_at(src,x) }
+    if src.text.is_empty() {
+        for x in 0..src.used { dst.cells[x]=src.cells[x] }
+        return
+    }
+    // Move through style boundaries once instead of searching for the
+    // active color separately for every character in a staged row.
+    let start:u64=0
+    let style=src.uniform
+    for run in src.runs {
+        promote_span(mut dst.cells,start,run.start,src.text.view_of(),style)
+        start=run.start
+        style=run.style
+    }
+    promote_span(mut dst.cells,start,src.used,src.text.view_of(),style)
 }
 priv fn capture(mut target:Stage,s:Screen,id:u64) {
     let same=target.owner==id && target.image.generation==s.generation &&

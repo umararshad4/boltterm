@@ -250,8 +250,17 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
                 continue
             }
         }
-        view.snapshots[y].clear()
-        for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
+        if !dirt.full && view.snapshots[y].len()==used {
+            for k in 0..dirt.count {
+                let area=dirt.areas[k]
+                let stop=std.num.min(area.hi,used)
+                if area.lo>=stop { continue }
+                for col in area.lo..stop { view.snapshots[y][col]=cell_at(s.g.lines[i],col) }
+            }
+        } else {
+            view.snapshots[y].clear()
+            for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
+        }
         paint_damage(mut view.shapes.view_of_mut(),old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt)
         view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
