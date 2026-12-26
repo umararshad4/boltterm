@@ -1,23 +1,58 @@
 namespace boltterm
 
+// Color and weight changes leave the byte stream searchable. A hidden
+// segment must go through the same redaction path as individual cells.
+priv fn direct_text(row:Row) -> bool {
+    if row.text.is_empty() || row.uniform.flags&HIDDEN!=0 { return false }
+    for run in row.runs { if run.style.flags&HIDDEN!=0 { return false } }
+    true
+}
+
+@inline(always)
+priv fn append_visible(mut data:std.bytes.Bytes,c:Cell,tails:Vec<str>) {
+    if c.cp==0 { return }
+    if c.flags&HIDDEN!=0 { data.push_byte(32); return }
+    if c.cp<128 { data.push_byte(c.cp.to_u8()) }
+    else { let _=data.push_scalar(c.cp) }
+    if c.suffix!=0 { data.push_str(tails[c.suffix.to_u64()]) }
+}
+
 priv fn copy_range(s:Screen,sel:Selection) -> str {
     let start=std.num.min(sel.anchor,sel.end)
     let end=std.num.min(std.num.max(sel.anchor,sel.end),s.g.w*s.g.lines.len())
     if end<=start { return "" }
-    let out=""
+    let out=std.bytes.Bytes.with_capacity(std.num.min(end-start,1048576))
     let final=(end-1)/s.g.w
     for y in start/s.g.w..final+1 {
         let left=if y==start/s.g.w { start%s.g.w } else { 0u64 }
         let right=if y==final { end-y*s.g.w } else { s.g.w }
         let row=s.g.lines[index(s.g,y)]
-        let text=row_text(row,s.suffixes,left,right)
-        if right==s.g.w && !row.wrapped { out.push(text.trim_end_view()) }
-        else { out.push(text) }
+        let stop=std.num.min(row.used,right)
+        let begin=out.len()
+        if left<stop && direct_text(row) {
+            let bytes=row.text.view_of()
+            if row.latin {
+                while left<stop {
+                    let at=std.bytes.find_non_ascii(bytes,left,stop)
+                    out.push_bytes(bytes[left..at])
+                    if at==stop { break }
+                    let _=out.push_scalar(bytes[at].to_u32())
+                    left=at+1
+                }
+            } else { out.push_bytes(bytes[left..stop]) }
+        } else if left<stop {
+            if left>0 && cell_at(row,left).cp==0 { left-=1 }
+            for i in left..stop { append_visible(mut out,cell_at(row,i),s.suffixes) }
+        }
+        if right==s.g.w && !row.wrapped {
+            let last=out.len()
+            while last>begin && std.text.is_ascii_space(out.byte(last-1)) { last-=1 }
+            out.truncate(last)
+        }
         if y<final && !row.wrapped { out.push_byte(10) }
     }
-    out
+    std.bytes.Bytes.into_str(move out) ?? ""
 }
-
 priv fn select_token(g:Grid,pos:u64,whole:bool) -> Selection {
     let first=pos/g.w*g.w
     if whole { return Selection {anchor:first,end:first+g.w} }

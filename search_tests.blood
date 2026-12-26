@@ -1,0 +1,88 @@
+namespace boltterm
+
+test "search selects full graphemes for combining scalars, ZWJ and wide glyphs" {
+    let s=screen(48,3,1)
+    feed(mut s,"界e\u{301}👩‍💻Hi")
+    let mark=locate(s,"\u{301}",0,false) ?? Selection {}
+    assert mark.anchor==2 && mark.end==3 && copy_range(s,mark)=="é"
+    let middle=locate(s,"💻",0,false) ?? Selection {}
+    assert middle.anchor==3 && middle.end==5 && copy_range(s,middle)=="👩‍💻"
+    let tail=locate(s,"hi",0,true) ?? Selection {}
+    assert tail.anchor==5 && tail.end==7
+    assert (locate(s,"HI",tail.end,false) ?? Selection {}).anchor==5
+}
+
+test "compact Latin-1 searches handle multibyte boundaries and ASCII case" {
+    let s=screen(72,2,2)
+    feed(mut s,"Voilà · Café \x1b[36mONE\x1b[0m · café")
+    assert s.g.lines[0].latin && !s.g.lines[0].text.is_empty()
+    let ascii=locate(s,"one",0,false) ?? Selection {}
+    assert ascii.anchor==13 && copy_range(s,ascii)=="ONE"
+    let first=locate(s,"café",0,false) ?? Selection {}
+    let last=locate(s,"Café",first.end,false) ?? Selection {}
+    assert first.anchor==8 && last.anchor==19 && last.end==23
+    assert copy_range(s,first)=="Café" && copy_range(s,last)=="café"
+    assert (locate(s,"café",last.anchor,true) ?? Selection {}).anchor==8
+    assert (locate(s,"café",first.anchor,true) ?? Selection {}).anchor==19
+    assert locate(s,"cafÉ",0,true).is_none()
+}
+
+test "concealed bytes stay private across multiple style runs in search and copy" {
+    let s=screen(32,2,2)
+    feed(mut s,"abc\x1b[8mTOPSECRET\x1b[28mDEF\x1b[8m界\x1b[0mghi\r\n")
+    assert locate(s,"secret",0,false).is_none()
+    assert locate(s,"界",0,true).is_none()
+    let hi=locate(s,"GHi",0,true) ?? Selection {}
+    assert hi.anchor==17 && hi.end==20
+    assert copy_range(s,Selection {anchor:0,end:20})=="abc         DEF ghi"
+    let compact=screen(32,2,2)
+    feed(mut compact,"public\x1b[8msecret\x1b[0mDATA")
+    assert !compact.g.lines[0].text.is_empty()
+    assert locate(compact,"secret",0,false).is_none()
+    assert copy_range(compact,Selection {anchor:0,end:16})=="public      DATA"
+}
+
+test "search wraps from the exact final cell, skips stale rows and finds edge hits" {
+    let s=screen(8,2,1)
+    feed(mut s,"unused\r\nabcX\r\nxxXxx\r\n1234567X")
+    assert locate(s,"unused",0,true).is_none()
+    assert (locate(s,"x",24,false) ?? Selection {}).anchor==3
+    assert (locate(s,"X",0,true) ?? Selection {}).anchor==23
+    assert (locate(s,"X",16,true) ?? Selection {}).anchor==12
+    assert (locate(s,"X",23,false) ?? Selection {}).anchor==23
+    assert copy_range(s,Selection {anchor:0,end:24})=="abcX\nxxXxx\n1234567X"
+}
+
+test "compact ASCII find skips row allocations across a physical ring wrap" {
+    let s=screen(128,8,80)
+    for i in 0..128u64 { feed(mut s,"\x1b[32mINFO\x1b[0m Work item $i .. pipeline .. successful task\r\n") }
+    let before=std.perf.heap_allocs()
+    let absent=locate(s,"unknown message",0,false)
+    let present=locate(s,"WoRK iTeM 41",0,true) ?? Selection {}
+    let spent=std.perf.heap_allocs()-before
+    assert absent.is_none() && spent==0
+    assert copy_range(s,present)=="Work item 41"
+    assert locate(s,"Work item 40",0,true).is_none()
+}
+
+test "copy preserves only the requested columns through soft wraps and blank rows" {
+    let s=screen(8,6,4)
+    feed(mut s,"ab界dé  λxyz\r\n\r\n\x1b[8mhide\x1b[0mYES")
+    assert copy_range(s,Selection {anchor:3,end:32})=="界dé  λxyz\n\n    YES"
+    assert copy_range(s,Selection {anchor:32,end:3})=="界dé  λxyz\n\n    YES"
+    assert copy_range(s,Selection {anchor:1,end:3})=="b界"
+    assert copy_range(s,Selection {anchor:35,end:std.u64.MAX})=="\n"
+}
+
+test "single-column, rare-byte and multi-lane queries respect cursor bounds" {
+    let s=screen(160,3,2)
+    feed(mut s,"A/ONE A/two A/three ABCDEFGHIJKLMNOPQRSTUVWXYZ-123456789-xYz")
+    assert (locate(s,"a/",6,false) ?? Selection {}).anchor==6
+    assert (locate(s,"a/",6,true) ?? Selection {}).anchor==0
+    assert (locate(s,"a/",0,true) ?? Selection {}).anchor==12
+    assert (locate(s,"A",6,false) ?? Selection {}).anchor==6
+    assert locate(s,"",0,false).is_none()
+    assert locate(s,"A/ONE-SUFFIX-WRONG",0,true).is_none()
+    let long_hit=locate(s,"abcdefghijklmnopqrstuvwxyz-123456789-xyz",0,true) ?? Selection {}
+    assert copy_range(s,long_hit)=="ABCDEFGHIJKLMNOPQRSTUVWXYZ-123456789-xYz"
+}
