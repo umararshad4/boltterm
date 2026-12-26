@@ -277,6 +277,7 @@ priv fn has_input(w:Window,mode:Obj) -> bool needs { Mac } {
     Mac.event(w.app,std.u64.MAX,Mac.until(Mac.date(),0.0),mode,0)!=0
 }
 
+priv const FRAME_NS:u64=8000000
 priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     let profile=d.profile.clone()
     let cols=if d.cols!=0 { d.cols } else { 124u64 }
@@ -329,7 +330,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
         let frame=now>=next || d.layout || d.chrome || (changed && now<echo_until)
         if frame {
             if changed { echo_until=0 }
-            next=now+8000000
+            next=now+FRAME_NS
         }
         let t=d.active
         let k=d.tabs[t].focus
@@ -366,7 +367,7 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
                         check=stamp+1000000
                     }
                     due=stamp>=next && halt.load(.Acquire)==0
-                    if due { next=stamp+8000000 }
+                    if due { next=stamp+FRAME_NS }
                 }
                 std.tasks.Task.join_ok(move task)
             }
@@ -377,10 +378,11 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             last=now
             output_events(mut d,t,k,before,now)
         } else if frame && queries && b.watcher!=0 && stream_eligible(d,w,m) {
-            reply_and_draw(mut d,mut sc,mut staging,m,ch,b,now)
+            reply_and_draw(w,mode,mut d,mut sc,mut staging,m,ch,b,now)
             if d.quit { break }
             now=std.sys.Clock.now()
             if d.tabs[t].panes[k].batch>0 { last=now; changed=true }
+            events=0
         } else if frame { paint(w,mut d,mut sc,mut m,now) }
         // Show the first frame before building menus, but install every
         // command before dispatching the first AppKit event.
