@@ -4,7 +4,7 @@ A native macOS terminal for Apple Silicon. The terminal emulator, PTY manager, i
 
 [Measured comparison with Ghostty, Alacritty and kitty](bench/results.md) · [Reproduce the benchmark](bench/README.md)
 
-In alternating tests on an M1, median synthetic key-to-frame submission fell from 959 to 350 µs with a small history. A missing search across 10,030 styled rows took 124 µs, down from 3.66 ms. In two unlocked comparisons BoltTerm led four of five medians. Ghostty still finished the 100,000-row plain stream 1.31 ms sooner.
+Across alternating runs with a small history, median time from a synthetic keystroke to frame submission fell from 981.5 µs to 391.5 µs. Searching for absent text in 10,030 styled rows fell from 3,688.5 µs to 122 µs. The installed build had the lowest median time on all five workloads on this M1. For 100,000 plain lines BoltTerm took 48.23 ms and Ghostty took 54.29 ms. For 40,000 styled lines they took 11.88 ms and 15.27 ms. Plain output varied enough for the order to change between comparisons.
 
 ![BoltTerm command palette over two test shells](docs/actions.png)
 
