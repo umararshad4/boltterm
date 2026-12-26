@@ -1,0 +1,34 @@
+namespace boltterm
+
+// Measure grid reflow, excluding PTY traffic, native layout and presentation.
+// Every sample starts with a fresh full scrollback so that dropping older
+// rows on a narrow split cannot make later iterations artificially cheap.
+priv fn resize_bench() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for width in [112u64,58u64] {
+        let times:Vec<u64>=Vec.with_capacity(16)
+        let allocations:u64=0
+        let bytes:u64=0
+        for i in 0..17u64 {
+            let s=screen(124,30,10000)
+            for j in 0..10300u64 {
+                feed(mut s,"\x1b[36mworker ${j}\x1b[0m · GET /api/workspaces/active HTTP/2 200   completed after ${(j*37)%400} ms\r\n")
+            }
+            feed(mut s,"~/workspace ❯ ")
+            let begin=std.perf.heap_allocs()
+            let memory=std.perf.heap_bytes()
+            let t=std.perf.now_ns()
+            fit(mut s,width,30)
+            let duration=std.perf.now_ns()-t
+            allocations=std.perf.heap_allocs()-begin
+            bytes=std.perf.heap_bytes()-memory
+            if i>0 { times.push(duration) }
+            let n=s.g.lines.len()
+            if n!=10030 || s.g.x!=14 || s.g.y!=29 { return 1 }
+            let tail=copy_range(s,Selection { anchor:(n-4)*width,end:n*width })
+            if !tail.contains("worker 10299 · GET /api/workspaces/active HTTP/2 200") || !tail.contains("~/workspace ❯") { return 2 }
+        }
+        times.sort()
+        std.sys.Stdio.write_out("124 to $width columns · median ${(times[7]+times[8])/2000} µs · max ${times[15]/1000} µs · allocations $allocations · bytes $bytes\n")?
+    }
+    0
+}
