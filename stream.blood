@@ -75,6 +75,8 @@ priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spa
 // The UI owns the snapshot. Only this reader touches the live pane until
 // it hands it back. A frame-complete signal can interrupt the kernel wait.
 priv fn serve_replies(mut p:Pane,signal:i32,painted:std.sync.Atomic<u64>,now:u64) needs { Intake } {
+    let token=Intake.boost(Intake.thread(),QOS_USER_INTERACTIVE,0)
+    defer { if token!=0 { let _=Intake.drop_boost(token) } }
     let q=Intake.queue()
     if q<0 { return }
     defer { let _=Intake.close(q) }
@@ -89,7 +91,7 @@ priv fn serve_replies(mut p:Pane,signal:i32,painted:std.sync.Atomic<u64>,now:u64
         if n<0 {
             // Sleep until input or frame completion. The timeout also
             // bounds the join if the wake socket fails.
-            let count=Intake.ready(q,ReadyEvent {},0,mut events,1,0,EventTimeout {nanos:FRAME_NS.to_i64()})
+            let count=Intake.ready(q,ReadyEvent {},0,mut events,1,0,EventTimeout {nanos:8000000})
             if count!=1 || events[0].fd!=p.shell.fd.to_u64() || painted.load(.Acquire)!=0 { break }
             n=Intake.read(p.shell.fd,mut buf,4096)
         }
@@ -105,14 +107,9 @@ priv fn serve_replies(mut p:Pane,signal:i32,painted:std.sync.Atomic<u64>,now:u64
     }
 }
 
-priv fn reply_input(ch:std.sync.Channel<Pane>,signal:i32,painted:std.sync.Atomic<u64>,now:u64,wake:bool) -> Option<Pane> needs { Intake } {
+priv fn reply_input(ch:std.sync.Channel<Pane>,signal:i32,painted:std.sync.Atomic<u64>,now:u64) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
     if Intake.on_main()==0 { serve_replies(mut p,signal,painted,now) }
-    // An ordinary packet, a short write or EOF needs the event loop again.
-    if wake && painted.load(.Acquire)==0 {
-        painted.store(1,.Release)
-        let _=Intake.write(signal,[1u8],1)
-    }
     .Some(move p)
 }
 
@@ -123,37 +120,25 @@ priv fn draw_snapshot(mut sc:Scene,frame:Stage,slot:u64,m:Metrics,id:u64,focus:b
     finish_frame()
 }
 
-priv fn reply_and_draw(w:Window,mode:Obj,mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.sync.Channel<Pane>,b:Bridge,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
+priv fn reply_and_draw(mut d:Desk,mut sc:Scene,mut frame:Stage,m:Metrics,ch:std.sync.Channel<Pane>,b:Bridge,now:u64) needs { Mac,Draw,Pty,Intake,std.tasks.Tasks,std.sys.Clock } {
     let t=d.active
     let k=d.tabs[t].focus
     let slot=if d.tabs[t].zoomed { 0u64 } else { k }
     let p=d.tabs[t].panes.swap_remove(k) ?? return
     let id=p.id
     let prompts=p.s.prompt_count
-    let single=d.tabs.len()==1 && d.tabs[t].panes.is_empty()
     capture(mut frame,p.s,id)
     p.dirty=false; p.answering=false; p.batch=0
     let _=ch.send(move p)
     let painted=std.sync.Atomic.new(0u64)
-    if single { Pty.enable(b.watcher,1) }
     scope {
-        let task=fork { reply_input(ch,b.reader,painted,now,single) }
+        let task=fork { reply_input(ch,b.reader,painted,now) }
         draw_snapshot(mut sc,frame,slot,m,id,d.focused)
-        // With no other panes to service, keep the reader until the next
-        // frame or the first event. Peek so the dispatcher owns that event.
-        if single && painted.load(.Acquire)==0 {
-            let elapsed=std.sys.Clock.now()-now
-            if elapsed<FRAME_NS {
-                let seconds=(FRAME_NS-elapsed).to_f64()/1000000000.0
-                let _=Mac.event(w.app,std.u64.MAX,Mac.until(Mac.date(),seconds),mode,0)
-            }
-        }
         painted.store(1,.Release)
         let _=Intake.write(b.ui,[1u8],1)
         let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return }
         let tmp:[u8;4]=[0;4]
         let _=Intake.read(b.reader,mut tmp,4)
-        if single { let _=Intake.read(b.ui,mut tmp,4) }
         restore_pane(mut d,t,k,move ready,prompts,false)
     }
 }
