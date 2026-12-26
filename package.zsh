@@ -29,7 +29,9 @@ unzip -tq "$tmp/BoltTerm.zip"
 ditto -x -k "$tmp/BoltTerm.zip" "$tmp/check"
 codesign --verify --deep --strict "$tmp/check/BoltTerm.app"
 BT_EXECUTABLE="$tmp/check/BoltTerm.app/Contents/MacOS/BoltTerm" /bin/zsh -f tests/desktop.zsh
-mv "$tmp/BoltTerm.zip" dist/BoltTerm-0.1.0-macos-arm64.zip
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+[[ "$("$app/Contents/MacOS/BoltTerm" --version)" == "BoltTerm $version" ]] || exit 1
+mv "$tmp/BoltTerm.zip" "dist/BoltTerm-$version-macos-arm64.zip"
 if [[ -d dist/BoltTerm.app ]]; then
   [[ ! -L dist/BoltTerm.app && $(plutil -extract CFBundleIdentifier raw dist/BoltTerm.app/Contents/Info.plist) = com.umar4.boltterm ]] || exit 1
   mv dist/BoltTerm.app "$tmp/prior.app"
