@@ -1,5 +1,49 @@
 namespace boltterm
 
+// Keep the newest rows in a bounded ring. When narrowing long histories,
+// reuse the displaced row's allocations instead of growing an unbounded list.
+priv struct Reflow {
+    lines:Vec<Row>,capacity:u64,count:u64=0,head:u64=0
+}
+priv fn emit_row(mut sink:Reflow,mut line:Row) {
+    sink.count+=1
+    line.rev=sink.count
+    if sink.lines.len()<sink.capacity {
+        let full=std.mem.replace(mut line,Row {cells:[]})
+        sink.lines.push(move full)
+    } else {
+        std.mem.swap(mut sink.lines[sink.head],mut line)
+        sink.head=(sink.head+1)%sink.capacity
+        line.text.clear()
+        line.runs.clear()
+        line.used=0; line.wrapped=false; line.prompt=false; line.output_start=false; line.latin=false
+    }
+}
+
+// Compact text uses one byte per column. Split it at style boundaries,
+// not at individual cells, until a mixed row requires materialization.
+priv fn reflow_text(mut sink:Reflow,mut line:Row,source:Row,width:u64) {
+    let start:u64=0
+    let style=source.uniform
+    for i in 0..source.runs.len()+1 {
+        let stop=if i<source.runs.len() { source.runs[i].start } else { source.used }
+        while start<stop {
+            if line.used==width { line.wrapped=true; emit_row(mut sink,mut line) }
+            let n=std.num.min(width-line.used,stop-start)
+            if (line.used==0 || !line.text.is_empty()) && extend_style(mut line,style) {
+                line.text.push_bytes(source.text.view_of()[start..start+n])
+                line.latin=line.latin || source.latin
+            } else {
+                expand_row(mut line,width)
+                for k in 0..n { line.cells[line.used+k]=cell_at(source,start+k) }
+            }
+            start+=n
+            line.used+=n
+        }
+        if i<source.runs.len() { style=source.runs[i].style }
+    }
+}
+
 // Soft wraps are joined across changes of width. Real newlines, runs of
 // blank cells, the cursor and the trailing halves of wide glyphs survive.
 priv fn reflow(mut old:Grid,w:u64,h:u64) {
@@ -30,26 +74,44 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
         old.top=0; old.bottom=h-1
         return
     }
-    let out:Vec<Row>=Vec.with_capacity(end+h)
-    let row=empty_row(w)
+    let out=Reflow {lines:Vec.with_capacity(std.num.min(end+h,h+history)),capacity:h+history}
+    let row=Row {cells:[]}
     let dx:u64=0
     let dy:u64=0
     let pending=false
     for j in 0..end {
         let pos=index(old,j)
+        // Most terminal rows fit after a small resize. Transfer ownership of
+        // their bytes and style runs, dropping any stale old-width cell array.
+        if j!=cursor && row.used==0 && !old.lines[pos].wrapped && old.lines[pos].used<=w &&
+            (old.lines[pos].used==0 || !old.lines[pos].text.is_empty()) {
+            let marker=row.prompt; let output=row.output_start
+            std.mem.swap(mut row,mut old.lines[pos])
+            row.cells=[]
+            row.prompt=row.prompt || marker
+            row.output_start=row.output_start || output
+            emit_row(mut out,mut row)
+            continue
+        }
         if old.lines[pos].prompt { row.prompt=true }
         if old.lines[pos].output_start { row.output_start=true }
         let used=old.lines[pos].used
+        if j!=cursor && !old.lines[pos].text.is_empty() {
+            reflow_text(mut out,mut row,old.lines[pos],w)
+            if !old.lines[pos].wrapped || j+1==end { emit_row(mut out,mut row) }
+            continue
+        }
+        expand_row(mut row,w)
         let limit=if j==cursor { std.num.max(old.x+1,used) } else { used }
         for x in 0..limit {
             let c=if x<used { cell_at(old.lines[pos],x) } else { Cell {} }
             if row.used==w || (row.used+1==w && c.flags&WIDE!=0) {
                 row.wrapped=true
-                out.push(move row)
-                row=empty_row(w)
+                emit_row(mut out,mut row)
+                expand_row(mut row,w)
             }
             if j==cursor && x==old.x {
-                dy=out.len()
+                dy=out.count
                 dx=row.used
                 if old.pending {
                     if dx+1==w { pending=true } else { dx+=1 }
@@ -59,29 +121,22 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
             row.used+=1
         }
         if !old.lines[pos].wrapped || j+1==end {
-            out.push(move row)
-            row=empty_row(w)
+            emit_row(mut out,mut row)
         }
     }
-    while out.len()<h { out.push(empty_row(w)) }
-    let start=sub(out.len(),h+history)
-    let kept:Vec<Row>=Vec.with_capacity(out.len()-start)
-    for i in start..out.len() {
-        let next=Row {cells:[]}
-        std.mem.swap(mut next,mut out[i])
-        next.rev=i+1
-        kept.push(move next)
-    }
-    old.serial=out.len()+1
-    old.y=std.num.min(h-1,sub(dy,out.len()-h))
+    while out.count<h { emit_row(mut out,mut row) }
+    old.serial=out.count+1
+    old.y=std.num.min(h-1,sub(dy,out.count-h))
     old.x=std.num.min(w-1,dx)
     old.pending=pending
     old.sx=std.num.min(w-1,old.sx)
     old.sy=std.num.min(h-1,old.sy)
-    old.offset=std.num.min(old.offset,kept.len()-h)
+    old.offset=std.num.min(old.offset,out.lines.len()-h)
     old.fraction=0.0
-    old.lines=move kept
-    old.w=w; old.h=h; old.cap=h+history; old.base=0
+    old.base=out.head
+    let Reflow { lines,.. }=move out
+    old.lines=move lines
+    old.w=w; old.h=h; old.cap=h+history
     old.top=0; old.bottom=h-1
 }
 
@@ -117,4 +172,30 @@ test "height-only resize preserves a wrapped ring, selection text and cursor" {
     assert row_text(s.g.lines[4],s.suffixes,0,6)=="abcdef"
     feed(mut s,"g")
     assert s.g.y==5 && s.g.x==1 && s.g.lines[4].wrapped
+}
+
+test "reflow keeps color, concealment, prompt boundaries and editability in compact rows" {
+    let s=screen(48,6,80)
+    feed(mut s,"\x1b]133;A\x07$ run\r\n\x1b]133;C\x07hello \x1b[31mcafé\x1b[0m \x1b[8msecret\x1b[0m done\r\n\x1b]133;A\x07$ ")
+    let expected=last_output(s)
+    assert !expected.contains("secret") && expected.contains("done")
+    for w in [40u64,7,14,35,27] {
+        fit(mut s,w,6)
+        assert last_output(s)==expected
+        let first=s.g.lines[index(s.g,1)]
+        assert cell_at(first,6).fg==palette(1) && first.output_start
+    }
+    feed(mut s,"\x1b[2;2H界")
+    assert cell_at(s.g.lines[live(s.g,1)],1).cp==0x754c
+}
+test "long reflow stays bounded and wraps the ring before further edits" {
+    let s=screen(100,5,10)
+    for n in 0..40u64 { feed(mut s,"0123456789abcdef line $n\r\n") }
+    fit(mut s,6,4)
+    assert s.g.lines.len()==14 && s.g.base!=0
+    let recent=copy_range(s,Selection {anchor:0,end:84})
+    assert recent.contains("0123456789abcdef line 39")
+    feed(mut s,"next\r\n")
+    fit(mut s,88,7)
+    assert copy_range(s,Selection {anchor:0,end:88*17}).contains("line 39\nnext")
 }
