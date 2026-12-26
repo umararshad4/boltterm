@@ -85,6 +85,8 @@ test "Core Text and cached ASCII pixels match on mixed adjacent punctuation and 
         defer Mac.drain(pool)
         let parent=Mac.make(Mac.layers())
         defer Mac.release(parent)
+        let shapes:[Shaped;256]=[Shaped {};256]
+        defer clear_shaped(mut shapes)
         let text=""
         for i in 32..127u64 { text.push_byte(i.to_u8()) }
         for scale in [1.0f64,2.0] {
@@ -98,10 +100,10 @@ test "Core Text and cached ASCII pixels match on mixed adjacent punctuation and 
                 let c=canvas(parent,Rect {x:0.0,y:0.0,w:m.cw*124.0,h:m.ch},scale)
                 defer dispose(c)
                 let n=(Draw.stride(c.context)*Draw.height(c.context)).to_i64()
-                paint_span(c,m,row,src.suffixes,124,0,0,124,5,0,124)
+                paint_span(mut shapes,c,m,row,src.suffixes,124,0,0,124,5,0,124)
                 let cached=Draw.data(0,Draw.pixels(c.context),n)
                 defer Draw.free(cached)
-                paint_span(c,m,row,src.suffixes,124,0,0,124,5,0,125)
+                paint_span(mut shapes,c,m,row,src.suffixes,124,0,0,124,5,0,125)
                 let regular=Draw.data(0,Draw.pixels(c.context),n)
                 defer Draw.free(regular)
                 assert RasterCheck.equal(cached,regular)!=0

@@ -9,14 +9,41 @@ priv const MARK:u32=0x345573
 priv struct Paint {
     surface:Canvas,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
 }
+@derive(Copy)
+priv struct Shaped { cp:u32=0,suffix:u16=0,fg:u32=0,face:u64=0,line:u64=0 }
+priv fn clear_shaped(mut entries:[Shaped]) needs { Draw } {
+    for entry in mut entries {
+        if entry.line!=0 { Draw.free(entry.line); entry.line=0 }
+    }
+}
+// The cache belongs to one visible surface. Suffix IDs are valid only until
+// the tab, buffer generation or font changes. Collisions replace one slot.
+priv fn shaped(mut entries:[Shaped],c:Canvas,font:u64,cell:Cell,tails:Vec<str>,x:f64,base:f64,ink:u32) needs { Draw,Mac } {
+    let slot=(cell.cp.to_u64()^cell.suffix.to_u64()^ink.to_u64())%entries.len()
+    let old=entries[slot]
+    let line=old.line
+    if line==0 || old.cp!=cell.cp || old.suffix!=cell.suffix || old.face!=font || old.fg!=ink {
+        let text=std.text.from_scalar(cell.cp)
+        if cell.suffix!=0 { text.push(tails[cell.suffix.to_u64()]) }
+        line=make_line(Obj {raw:font},text,ink)
+        if old.line!=0 { Draw.free(old.line) }
+        entries[slot]=Shaped {cp:cell.cp,suffix:cell.suffix,fg:ink,face:font,line:line}
+    }
+    if line!=0 {
+        Draw.position(c.context,x,base)
+        Draw.draw_line(line,c.context)
+    }
+}
 priv struct Surface {
+    shapes:Vec<Shaped>,
     rows:Vec<Paint>, snapshots:Vec<Vec<Cell>>,generation:u64=0,identity:u64=0,redraws:u64=0,
     clip:Obj=Obj {raw:0},content:Obj=Obj {raw:0},scale:f64=1.0,shift:f64=0.0,
     head:u64=0,scrolls:u64=0,offset:u64=0
 }
-priv fn surface() -> Surface { Surface {rows:[],snapshots:[]} }
+priv fn surface() -> Surface { Surface {rows:[],snapshots:[],shapes:Vec.filled(256,Shaped {})} }
 priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
     for row in view.rows { dispose(row.surface) }
+    clear_shaped(mut view.shapes.view_of_mut())
     view.rows.clear()
     view.snapshots.clear()
     if view.clip.raw!=0 { Mac.remove(view.clip) }
@@ -81,7 +108,7 @@ priv fn difference(row:Row,previous:Vec<Cell>,width:u64) -> Damage {
     dirt
 }
 
-priv fn paint_span(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,to:u64,caret:u64,shape:u32,left:u64,right:u64) needs { Mac,Draw } {
+priv fn paint_span(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,to:u64,caret:u64,shape:u32,left:u64,right:u64) needs { Mac,Draw } {
     if c.context==0 { return }
     box(c,0.0,0.0,c.width,m.ch,PAPER)
     if from<to { box(c,from.to_f64()*m.cw,0.0,(to-from).to_f64()*m.cw,m.ch,MARK) }
@@ -124,9 +151,7 @@ priv fn paint_span(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,
         if bg!=PAPER { box(c,x,0.0,w,m.ch,bg) }
         if flags&HIDDEN!=0 { continue }
         if complex {
-            let text=std.text.from_scalar(first.cp)
-            if first.suffix!=0 { text.push(tails[first.suffix.to_u64()]) }
-            label(c,Obj {raw:m.faces[face_id].raw},text,x,m.base,fg)
+            shaped(mut shapes,c,m.faces[face_id].raw,first,tails,x,m.base,fg)
         } else if count>0 {
             if face_id==0 && fg==INK && bg==PAPER && flags==0 && left==0 && right==width &&
                 stamp_ascii(c,m,row,start,i) { continue }
@@ -146,17 +171,17 @@ priv fn paint_span(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,from:u64,
     }
 }
 
-priv fn paint_damage(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b:u64,x:u64,shape:u32,dirt:Damage) needs { Mac,Draw } {
+priv fn paint_damage(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b:u64,x:u64,shape:u32,dirt:Damage) needs { Mac,Draw } {
     if c.context==0 { return }
     if dirt.full {
-        paint_span(c,m,row,tails,width,a,b,x,shape,0,width)
+        paint_span(mut shapes,c,m,row,tails,width,a,b,x,shape,0,width)
     } else {
         for k in 0..dirt.count {
             let l=sub(dirt.areas[k].lo,1)
             let r=std.num.min(width,dirt.areas[k].hi+1)
             Draw.save(c.context)
             Draw.clip(c.context,Rect {x:l.to_f64()*m.cw,y:0.0,w:(r-l).to_f64()*m.cw,h:m.ch})
-            paint_span(c,m,row,tails,width,a,b,x,shape,sub(l,2),r+2)
+            paint_span(mut shapes,c,m,row,tails,width,a,b,x,shape,sub(l,2),r+2)
             Draw.restore(c.context)
         }
     }
@@ -167,6 +192,7 @@ priv fn paint_damage(c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b
 priv struct Selection { anchor:u64=0, end:u64=0 }
 priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,focus:bool) needs { Draw,Mac } {
     let force=view.generation!=s.generation || view.identity!=identity
+    if force { clear_shaped(mut view.shapes.view_of_mut()) }
     view.generation=s.generation
     view.identity=identity
     let lo=std.num.min(sel.anchor,sel.end); let hi=std.num.max(sel.anchor,sel.end)
@@ -215,7 +241,7 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         }
         view.snapshots[y].clear()
         for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
-        paint_damage(old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt)
+        paint_damage(mut view.shapes.view_of_mut(),old.surface,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt)
         view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
     }
