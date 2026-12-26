@@ -1,4 +1,7 @@
 namespace boltterm
+
+// Off-screen layer movement, including text rasterization and submission.
+// Timings exclude OS gesture handling and physical presentation.
 priv fn scroll_meter() -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.IoError } {
     let parent=Mac.make(Mac.layers())
     defer Mac.release(parent)
@@ -22,10 +25,12 @@ priv fn scroll_meter() -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.Io
                 transaction()
                 render(mut view,s,m,1,Selection {},true)
                 finish_frame()
+                if i==39 { frames=view.redraws }
                 if i>=40 { times.push(std.perf.now_ns()-begin) }
             }
+            if s.g.offset!=0 || s.g.fraction!=0.0 || view.redraws==frames { return 2 }
             times.sort()
-            std.sys.Stdio.write_out("$h rows $kind step p50 ${times[300]/1000} p95 ${times[570]/1000} total ${view.redraws-frames}\n")?
+            std.sys.Stdio.write_out("$h rows $kind step p50 ${(times[299]+times[300])/2} ns p95 ${times[569]} ns p99 ${times[593]} ns total ${view.redraws-frames}\n")?
         }
     }
     0

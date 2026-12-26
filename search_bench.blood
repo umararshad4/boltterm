@@ -3,13 +3,16 @@ namespace boltterm
 // One deliberate miss, one oldest-row hit, then copy all rows. Build and
 // warm the input outside each sample. Includes colored ASCII and Unicode.
 priv fn search_bench() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
-    for kind in ["ascii","styled","unicode"] {
+    for kind in ["ascii","styled","unicode","cjk","latin"] {
+        let multilingual=kind=="cjk" || kind=="latin"
+        let target=if multilingual { "未找到部件" } else { "OLDEST-LOG" }
+        let missing=if multilingual { "无法加载" } else { "repository-error" }
         let s=screen(120,30,10000)
         for i in 0..10030u64 {
             if i>0 { feed(mut s,"\r\n") }
-            let tag=if i==0 { "oldest-log" } else { "work-item" }
+            let tag=if i!=0 { "work-item" } else if multilingual { "未找到部件" } else { "oldest-log" }
             let prefix=if kind=="ascii" { "INFO" } else { "\x1b[32mINFO\x1b[0m" }
-            let detail=if kind=="unicode" { " · café 界" } else { " requests" }
+            let detail=if kind=="unicode" || kind=="cjk" { " · café 界" } else if kind=="latin" { " · café" } else { " requests" }
             feed(mut s,"$prefix $tag $i  GET /api/repositories/$i/sessions 200  178ms  Response received$detail")
         }
         let end=s.g.lines.len()*s.g.w
@@ -21,10 +24,10 @@ priv fn search_bench() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
         for i in 0..12u64 {
             let before=std.perf.heap_allocs()
             let start=std.perf.now_ns()
-            let absent=locate(s,"repository-error",end,true)
+            let absent=locate(s,missing,end,true)
             let mid=std.perf.now_ns()
             allocations=std.perf.heap_allocs()-before
-            let found=locate(s,"OLDEST-LOG",end,true) ?? return 1
+            let found=locate(s,target,end,true) ?? return 1
             let stop=std.perf.now_ns()
             let entire=copy_range(s,all)
             let finish=std.perf.now_ns()
