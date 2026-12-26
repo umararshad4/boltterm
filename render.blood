@@ -7,7 +7,7 @@ priv const MARK:u32=0x345573
 
 @derive(Copy)
 priv struct Paint {
-    surface:Canvas,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
+    surface:Canvas,blank:bool=false,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
 }
 @derive(Copy)
 priv struct Shaped { cp:u32=0,suffix:u16=0,fg:u32=0,face:u64=0,line:u64=0 }
@@ -38,11 +38,12 @@ priv struct Surface {
     shapes:Vec<Shaped>,
     rows:Vec<Paint>, snapshots:Vec<Vec<Cell>>,generation:u64=0,identity:u64=0,redraws:u64=0,
     clip:Obj=Obj {raw:0},content:Obj=Obj {raw:0},scale:f64=1.0,shift:f64=0.0,
-    head:u64=0,scrolls:u64=0,offset:u64=0,bias:i64=0
+    head:u64=0,scrolls:u64=0,offset:u64=0,background:u64=0,bias:i64=0
 }
 priv fn surface() -> Surface { Surface {rows:[],snapshots:[],shapes:Vec.filled(256,Shaped {})} }
 priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
     for row in view.rows { dispose(row.surface) }
+    if view.background!=0 { Draw.free(view.background); view.background=0 }
     clear_shaped(mut view.shapes.view_of_mut())
     view.rows.clear()
     view.snapshots.clear()
@@ -54,6 +55,17 @@ priv fn clear_surface(mut view:Surface) needs { Draw,Mac } {
 }
 priv fn layout(mut view:Surface,root:Obj,m:Metrics,scale:f64,height:f64,left:f64,cols:u64,rows:u64) needs { Draw,Mac } {
     clear_surface(mut view)
+    // One immutable paper-colored pixel can back every empty row in a
+    // viewport. Replacing a formerly nonempty row also drops its old image.
+    let space=Draw.space()
+    let pixel=Draw.bitmap(0,1,1,8,64,space,0x2002)
+    Draw.free(space)
+    if pixel!=0 {
+        let paper=Canvas {context:pixel,layer:Obj {raw:0},width:1.0,height:1.0}
+        box(paper,0.0,0.0,1.0,1.0,PAPER)
+        view.background=Draw.image(pixel)
+        Draw.free(pixel)
+    }
     let width=cols.to_f64()*m.cw
     let h=rows.to_f64()*m.ch
     view.scale=scale
@@ -283,7 +295,17 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         // same visual state before display. Compare actual cells, not hashes.
         let used=s.g.lines[i].used
         let dirt=Damage {full:true}
-        if !force && old.caret!=std.u64.MAX {
+        if view.background!=0 && used==0 && a==b && x==s.g.w {
+            if !old.blank {
+                Mac.contents(old.surface.layer,view.background)
+                view.redraws+=1
+            }
+            view.snapshots[y].clear()
+            view.rows[y]=Paint {surface:old.surface,blank:true,rev:rev,caret:stamp}
+            continue
+        }
+        // A previously blank layer has no up-to-date backing bitmap.
+        if !force && !old.blank && old.caret!=std.u64.MAX {
             dirt=difference(s.g.lines[i],view.snapshots[y],s.g.w,old,a,b,stamp)
             if !dirt.full && dirt.count==0 {
                 view.rows[y]=Paint {surface:old.surface,rev:rev,from:a,to:b,caret:stamp}
