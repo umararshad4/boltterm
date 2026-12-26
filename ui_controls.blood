@@ -1,0 +1,88 @@
+namespace boltterm
+
+// Drawing and hit testing use the same layout in points, including the
+// overflow control. The current tab always has a slot outside Find mode.
+@derive(Copy)
+priv struct TabStrip { left:f64,width:f64,first:u64,count:u64,add:f64 }
+priv fn tab_strip(d:Desk) -> TabStrip {
+    let left=88.0
+    let end=d.w-(if d.mode==1 { 332.0 } else { 166.0 })
+    let space=std.num.max(0.0,end-left-34.0)
+    let n=d.tabs.len()
+    let available=std.num.max(0.0,space-(if n.to_f64()*117.0>space { 40.0 } else { 0.0 }))
+    let slots=std.num.min(n,std.f64.floor(available/117.0).to_u64())
+    let width=std.f64.floor(std.num.clamp(available/std.num.max(slots,1).to_f64(),117.0,220.0))
+    // Choosing a visible tab must not slide its neighbors under the pointer.
+    let first=if slots==0 { 0u64 } else { d.active/slots*slots }
+    let count=std.num.min(slots,sub(n,first))
+    TabStrip {left:left,width:width,first:first,count:count,add:left+width*count.to_f64()}
+}
+
+priv fn short_path(p:Pane,home:str) -> str {
+    if p.s.cwd==home { return "~" }
+    if p.s.cwd.starts_with("$home/") { return "~${p.s.cwd[home.len()..p.s.cwd.len()]}" }
+    if p.s.cwd.is_empty() { return p.s.title.clone() }
+    p.s.cwd.clone()
+}
+
+priv fn profile_name(name:str) -> str {
+    match name { "personal"=>"Personal", "omz"=>"Oh My Zsh", "exec"=>"Process", _=>"Fast" }
+}
+
+// Measure real glyph advances. Long paths retain their final components
+// while a tab name retains the start. Never split an emoji or combining mark.
+priv fn caption(c:Canvas,text:str,x:f64,y:f64,width:f64,size:f64,ink:u32,bold:bool,tail:bool) needs { Draw,Mac } {
+    if text.is_empty() || width<15.0 { return }
+    let font=Draw.ui(Draw.fonts(),size,if bold { 0.3 } else { 0.0 })
+    let line=make_line(font,text,ink)
+    defer Draw.free(line)
+    if Draw.advance_line(line,0,0,0)<=width {
+        Draw.position(c.context,x,y)
+        Draw.draw_line(line,c.context)
+        return
+    }
+    let edges:Vec<u64>=[0]
+    let i:u64=0
+    while i<text.len() {
+        i=std.text.next_grapheme(text,i)
+        edges.push(i)
+    }
+    let lo:u64=0
+    let hi=edges.len()-1
+    let best="…"
+    while lo+1<hi {
+        let k=(lo+hi)/2
+        let option=if tail { "…${text[edges[edges.len()-k-1]..text.len()]}" } else { "${text[0..edges[k]]}…" }
+        let trial=make_line(font,option,ink)
+        let fits=Draw.advance_line(trial,0,0,0)<=width
+        Draw.free(trial)
+        if fits { lo=k; best=move option } else { hi=k }
+    }
+    label(c,font,best,x,y,ink)
+}
+
+priv fn window_icon(c:Canvas,x:f64,y:f64,horizontal:bool,split:bool,ink:u32,fill:u32) needs { Draw } {
+    pill(c,x,y,16.0,13.0,3.0,ink)
+    pill(c,x+1.5,y+1.5,13.0,10.0,1.75,fill)
+    if !split { box(c,x+1.0,y+8.5,14.0,1.5,ink) }
+    else if horizontal { box(c,x+1.0,y+5.75,14.0,1.5,ink) }
+    else { box(c,x+7.25,y+1.0,1.5,11.0,ink) }
+}
+priv fn search_icon(c:Canvas,x:f64,y:f64,ink:u32,fill:u32) needs { Draw } {
+    pill(c,x,y+3.0,12.0,12.0,6.0,ink)
+    pill(c,x+1.5,y+4.5,9.0,9.0,4.5,fill)
+    for i in 0..5u64 { pill(c,x+9.0+i.to_f64(),y+3.0-i.to_f64(),2.0,2.0,1.0,ink) }
+}
+priv fn plus_icon(c:Canvas,x:f64,y:f64,ink:u32) needs { Draw } {
+    pill(c,x-6.0,y-0.75,12.0,1.5,0.75,ink)
+    pill(c,x-0.75,y-6.0,1.5,12.0,0.75,ink)
+}
+priv fn keycap(c:Canvas,text:str,right:f64,y:f64,selected:bool) needs { Draw,Mac } {
+    let color=if selected { 0x365550u32 } else { 0x292f3au32 }
+    let glyphs=make_line(Draw.ui(Draw.fonts(),11.5,0.15),text,if selected { 0xc5f6df } else { 0xbed0e3 })
+    defer Draw.free(glyphs)
+    let width=std.f64.ceil(Draw.advance_line(glyphs,0,0,0))
+    pill(c,right-width-14.0,y,width+14.0,21.0,5.0,color)
+    Draw.position(c.context,right-width-7.0,y+6.5)
+    Draw.draw_line(glyphs,c.context)
+}

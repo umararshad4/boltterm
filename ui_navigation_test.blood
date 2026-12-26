@@ -1,0 +1,94 @@
+namespace boltterm
+
+priv fn example_tabs(n:u64) -> Desk {
+    let d=workspace(Paths {home:"/test",root:"",original:""},"","fast")
+    for i in 0..n {
+        let shell=Shell {fd: -1,pid:0,queue:std.bytes.Bytes.new()}
+        let pane=Pane {shell:move shell,s:screen(8,3,3),id:i+1,profile:"fast"}
+        pane.s.cwd="/test/Workspace/project-$i"
+        d.tabs.push(Tab {panes:[move pane]})
+    }
+    d
+}
+
+test "toolbar controls stay distinct and active tabs remain reachable" {
+    let d=example_tabs(24)
+    for w in [450.0f64,550.0,768.0,1090.0,3000.0] {
+        d.w=w
+        for j in 0..24u64 {
+            d.active=j
+            let bar=tab_strip(d)
+            assert bar.count>0 && j>=bar.first && j<bar.first+bar.count
+            assert hit_tab(d,bar.left+(j-bar.first).to_f64()*bar.width+21.0,25.0)==j.to_i64()
+            assert hit_tab(d,bar.add+15.0,25.0)== -2
+            if bar.count<24 { assert hit_tab(d,bar.add+49.0,25.0)== -6 }
+            assert hit_tab(d,w-141.0,25.0)== -5
+            assert hit_tab(d,w-106.0,25.0)== -3
+            assert hit_tab(d,w-40.0,25.0)== -4
+            assert hit_tab(d,w-106.0,1.0)== -1
+            assert hit_tab(d,40.0,24.0)== -1
+        }
+    }
+}
+test "short windows and filtered tab switching keep selection inside the list" {
+    let d=example_tabs(24)
+    d.w=450.0; d.h=255.0
+    d.active=23
+    open_panel(mut d,2)
+    let popup=popup_rect(d)
+    assert popup.y>=0.0 && popup.y+popup.h<=d.h
+    let rows=page_size(popup)
+    assert rows>0 && palette_top(d,24,rows)+rows==24
+    d.query="project-23"; d.choice=0; d.page=0
+    let result=palette_ids(d)
+    assert result.len()==1 && result[0]==87
+    assert palette_row(d,popup.x+20.0,d.h-popup.y-popup.h+70.0,1)==.Some(0)
+    assert palette_row(d,popup.x+20.0,d.h-popup.y-popup.h+112.0,1).is_none()
+    open_panel(mut d,1)
+    let settings=palette_ids(d)
+    assert settings.len()==5 && settings[0]==22 && settings[4]==26
+    assert d.mode==2 && d.panel==1 && d.query.is_empty()
+    dismiss_panel(mut d)
+    assert d.mode==0 && d.panel==0
+}
+test "destructive palette results require a deliberate confirmation" {
+    for id in [11u64,18,19] { assert destructive(id) }
+    assert !destructive(0) && !destructive(27)
+    assert choices("quit")[0]==19
+}
+
+test "only the visible close target closes and footer controls match their state" {
+    let d=example_tabs(2)
+    let bar=tab_strip(d)
+    let end=bar.left+bar.width
+    assert hit_tab(d,end-21.0,25.0)== -10
+    assert hit_tab(d,end-21.0,10.0)==0
+    assert hit_tab(d,end+bar.width-21.0,25.0)==1
+    assert hit_chrome(d,32.0,d.h-12.0)== -7
+    assert hit_chrome(d,d.w-150.0,d.h-12.0)== -1
+    shift_rows(mut d.tabs[0].panes[0].s.g,0,2,1,true,true)
+    scroll_by(mut d.tabs[0].panes[0].s.g,0.25)
+    assert hit_chrome(d,d.w-150.0,d.h-12.0)== -9
+    assert hit_chrome(d,d.w-150.0,d.h-FOOT-1.0)== -1
+    d.mode=1
+    assert hit_tab(d,d.w-80.0,25.0)== -11 && hit_tab(d,d.w-54.0,25.0)== -12
+    assert hit_tab(d,d.w-28.0,25.0)== -13
+}
+test "visible tabs stay anchored and numeric filtering picks the exact tab" {
+    let d=example_tabs(24)
+    for i in 0..24u64 {
+        d.active=i
+        let bar=tab_strip(d)
+        for pos in bar.first..bar.first+bar.count {
+            d.active=pos
+            assert tab_strip(d).first==bar.first && tab_strip(d).width==bar.width
+        }
+    }
+    open_panel(mut d,PANEL_TABS)
+    d.query="2"
+    let filtered=palette_ids(d)
+    assert filtered.len()==1 && filtered[0]==65
+    dismiss_panel(mut d)
+    assert palette_count(d)==palette_ids(d).len()
+    assert action_key(28)=="⇧ ⌘ P"
+}

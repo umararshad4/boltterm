@@ -10,54 +10,110 @@ priv fn action_name(n:u64) -> str {
         18=>"Close pane or tab",19=>"Quit BoltTerm",20=>"Command palette",21=>"Select all",
         22=>"Settings · Use Fast by default",23=>"Settings · Use Personal by default",
         24=>"Settings · Use Oh My Zsh by default",25=>"Settings · Toggle startup greeting",
-        26=>"Settings · Save current font size",27=>"Settings…",_=>"",
+        26=>"Settings · Save current font size",27=>"Settings…",28=>"Switch tab…",_=>"",
     }
 }
 priv fn action_key(n:u64) -> str {
     match n {
         0=>"⌘ T",1=>"⌘ D",2=>"⇧ ⌘ D",3=>"⌘ F",4=>"⌃ R",5=>"⇧ ⌘ T",6=>"⌥ ⌘ T",
         8=>"⌘ ]",9=>"⌘ ↑",10=>"⌘ ↓",11=>"⌘ K",12=>"⌘ +",13=>"⌘ −",14=>"⌘ 0",
-        15=>"⌘ C",16=>"⌘ V",17=>"⌃ ⌘ F",18=>"⌘ W",19=>"⌘ Q",20=>"⌘ P",21=>"⌘ A",_=>"",
+        15=>"⌘ C",16=>"⌘ V",17=>"⌃ ⌘ F",18=>"⌘ W",19=>"⌘ Q",20=>"⌘ P",21=>"⌘ A",27=>"⌘ ,",28=>"⇧ ⌘ P",_=>"",
     }
 }
+priv const PANEL_ACTIONS:u8=0
+priv const PANEL_SETTINGS:u8=1
+priv const PANEL_TABS:u8=2
+priv const ITEM_HEIGHT:f64=38.0
+priv const FIRST_ITEM:f64=60.0
+priv fn destructive(n:u64) -> bool { n==11 || n==18 || n==19 }
+
+priv fn menu_order() -> [u64;23] {
+    [0,1,2,3,4,28,8,27,7,5,6,9,10,12,13,14,15,16,17,21,11,18,19]
+}
 priv fn choices(text:str) -> Vec<u64> {
+    let order:Vec<u64>=Vec.with_capacity(28)
+    for id in menu_order() { order.push(id) }
+    if text.is_empty() { return order }
     let result:Vec<u64>=[]
     let words=std.text.split_whitespace(std.text.ascii_lower_str(text))
-    for i in 0..27u64 {
-        if i==20 { continue }
-        let name=std.text.ascii_lower_str(action_name(i))
+    for i in 22..27u64 { order.push(i) }
+    for id in order {
+        let name=std.text.ascii_lower_str(action_name(id))
         let hit=for word in words { if !name.contains(word) { break false } } else { true }
-        if hit { result.push(i) }
+        if hit { result.push(id) }
     }
     result
 }
-priv fn popup_rect(d:Desk) -> Rect {
-    let w=std.num.min(495.0,d.w-48.0)
-    let h=std.num.min(371.0,d.h-TOP-38.0)
-    Rect {x:std.f64.floor((d.w-w)/2.0),y:std.f64.floor((d.h-h)*0.55),w:w,h:h}
+priv fn palette_ids(d:Desk) -> Vec<u64> {
+    if d.panel==PANEL_SETTINGS { return [22,23,24,25,26] }
+    if d.panel!=PANEL_TABS { return choices(d.query) }
+    let tabs:Vec<u64>=[]
+    let query=std.text.ascii_lower_str(d.query)
+    let number=std.num.parse_u64(query) ?? 0
+    if number>0 && number<=d.tabs.len() { return [63+number] }
+    for i in 0..d.tabs.len() {
+        let tab=d.tabs[i]
+        let p=tab.panes[tab.focus]
+        if query.is_empty() || std.text.ascii_lower_str(short_path(p,d.paths.home)).contains(query)
+            || std.text.ascii_lower_str(title_for(p,d.paths.home)).contains(query) {
+            tabs.push(64+i)
+        }
+    }
+    tabs
 }
-priv fn page_size(rect:Rect) -> u64 { std.num.max(1,((rect.h-91.0)/35.0).to_u64()) }
+priv fn palette_count(d:Desk) -> u64 {
+    if d.panel==PANEL_SETTINGS { return 5 }
+    if d.query.is_empty() {
+        if d.panel==PANEL_TABS { return d.tabs.len() }
+        return menu_order().len()
+    }
+    palette_ids(d).len()
+}
+priv fn popup_rect(d:Desk) -> Rect {
+    let w=std.num.min(524.0,d.w-36.0)
+    let limit=if d.panel==PANEL_SETTINGS { 5.0 } else { 8.0 }
+    let rows=std.num.clamp(std.f64.floor((d.h-TOP-114.0)/ITEM_HEIGHT),1.0,limit)
+    let h=104.0+rows*ITEM_HEIGHT
+    let gap=std.num.max(0.0,d.h-TOP-h)
+    Rect {x:std.f64.floor((d.w-w)/2.0),y:std.f64.floor(gap*0.60),w:w,h:h}
+}
+priv fn page_size(rect:Rect) -> u64 { std.num.max(1,((rect.h-104.0)/ITEM_HEIGHT).to_u64()) }
+priv fn dismiss_panel(mut d:Desk) {
+    d.mode=0; d.panel=PANEL_ACTIONS; d.hover= -1
+    d.query=""; d.selected=false; d.caret=std.u64.MAX
+    d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
+}
+priv fn open_panel(mut d:Desk,panel:u8) {
+    dismiss_panel(mut d)
+    d.mode=2; d.panel=panel
+    if panel==PANEL_TABS { d.choice=d.active }
+    else if panel==PANEL_SETTINGS {
+        d.choice=match d.profile { "personal"=>1, "omz"=>2, _=>0 }
+    }
+    d.page=sub(d.choice+1,page_size(popup_rect(d)))
+}
 
 // Keep the page stable while hovering. The selected index can move
 // independently until keyboard navigation reaches the edge of the page.
 priv fn palette_top(d:Desk,count:u64,rows:u64) -> u64 {
     let top=std.num.min(d.page,sub(count,rows))
+    if d.choice>=count { return top }
     if d.choice<top { return d.choice }
     if d.choice>=top+rows { return sub(d.choice+1,rows) }
     top
 }
 priv fn palette_row(d:Desk,x:f64,y:f64,count:u64) -> Option<u64> {
     let r=popup_rect(d)
-    let local=y-(d.h-r.y-r.h)-60.0
+    let local=y-(d.h-r.y-r.h)-FIRST_ITEM
     if x<r.x+9.0 || x>=r.x+r.w-9.0 || local<0.0 { return .None }
-    let row=(local/35.0).to_u64()
+    let row=(local/ITEM_HEIGHT).to_u64()
     let rows=page_size(r)
     let n=palette_top(d,count,rows)+row
     if row>=rows || n>=count { return .None }
     .Some(n)
 }
 priv fn palette_point(mut d:Desk,x:f64,y:f64) {
-    let count=choices(d.query).len()
+    let count=palette_count(d)
     let n=palette_row(d,x,y,count) ?? return
     if d.choice==n { return }
     d.page=palette_top(d,count,page_size(popup_rect(d)))
@@ -66,7 +122,7 @@ priv fn palette_point(mut d:Desk,x:f64,y:f64) {
 }
 priv fn palette_scroll(mut d:Desk,dy:f64,precise:bool) {
     let rows=page_size(popup_rect(d))
-    let count=choices(d.query).len()
+    let count=palette_count(d)
     if count<=rows { return }
     d.wheel-=if precise { dy/28.0 } else { dy }
     let lines=std.num.clamp(d.wheel,-32.0,32.0).to_i64()
@@ -89,61 +145,150 @@ priv fn action_detail(d:Desk,n:u64) -> str {
     action_key(n)
 }
 
+priv fn panel_glyph(c:Canvas,n:u64,y:f64,ink:u32,bg:u32) needs { Draw,Mac } {
+    if n==0 || n==5 || n==6 || n==7 { window_icon(c,21.0,y-6.0,false,false,ink,bg) }
+    else if n==1 || n==2 || n==8 { window_icon(c,21.0,y-6.0,n==2,true,ink,bg) }
+    else if n==3 { search_icon(c,21.0,y-7.0,ink,bg) }
+    else {
+        let icon=match n {
+            4=>"↺",9=>"↑",10=>"↓",11=>"⌫",12=>"+",13=>"−",14=>"A",15=>"⧉",16=>"⇥",
+            17=>"⤢",18=>"×",19=>"⎋",21=>"A",27=>"⚙",28=>"⇄",_=>"›",
+        }
+        ui_label(c,icon,22.0,y-5.0,15.0,ink,false)
+    }
+}
+priv fn settings_name(id:u64) -> str {
+    match id {
+        22=>"Fast",23=>"Personal",24=>"Oh My Zsh",
+        25=>"Show shortcuts at startup",26=>"Default font size",_=>"",
+    }
+}
+priv fn settings_row(c:Canvas,d:Desk,id:u64,y:f64,ink:u32,fill:u32) needs { Draw,Mac } {
+    let w=c.width
+    let current=action_detail(d,id)
+    if id<=24 {
+        let selected=current=="✓"
+        pill(c,22.0,y+11.0,15.0,15.0,7.5,if selected { ACCENT } else { MUTED })
+        pill(c,23.5,y+12.5,12.0,12.0,6.0,fill)
+        if selected { pill(c,26.0,y+15.0,7.0,7.0,3.5,ACCENT) }
+        let hint=if id==22 { "Loads completion on Tab" } else if id==23 { "Uses your .zshrc" } else { "Includes Git shortcuts" }
+        ui_label(c,hint,151.0,y+14.0,12.0,MUTED,false)
+        if selected { ui_label(c,"Default",w-77.0,y+14.0,12.0,ACCENT,true) }
+    } else if id==25 {
+        ui_label(c,"⌘",21.0,y+13.0,15.0,MUTED,false)
+        let yes=d.show_greeting
+        pill(c,w-62.0,y+9.0,35.0,20.0,10.0,if yes { ACCENT } else { 0x576171 })
+        pill(c,w-(if yes { 45.0 } else { 60.0 }),y+11.0,16.0,16.0,8.0,if yes { 0x16392e } else { BRIGHT })
+    } else {
+        ui_label(c,"A",23.0,y+14.0,14.0,MUTED,true)
+        keycap(c,"−",w-103.0,y+8.0,false)
+        ui_label(c,current,w-91.0,y+14.0,12.5,BRIGHT,false)
+        keycap(c,"+",w-26.0,y+8.0,false)
+    }
+    ui_label(c,settings_name(id),50.0,y+14.0,13.5,ink,true)
+}
+priv fn panel_row(c:Canvas,d:Desk,id:u64,y:f64,selected:bool) needs { Draw,Mac } {
+    let w=c.width
+    let warning=destructive(id)
+    let fill=if !selected { 0x1a2029u32 } else if warning { 0x402931u32 } else { 0x23413du32 }
+    let ink=if warning { 0xff9a95u32 } else if selected { 0xc7f8e2u32 } else { BRIGHT }
+    if selected { pill(c,9.0,y,w-18.0,ITEM_HEIGHT-1.0,8.0,fill) }
+    if d.panel==PANEL_SETTINGS { settings_row(c,d,id,y,ink,fill); return }
+    let tint=if selected { ACCENT } else { MUTED }
+    if id>=64 {
+        let i=id-64
+        let tab=d.tabs[i]
+        let p=tab.panes[tab.focus]
+        ui_label(c,"${i+1}",22.0,y+14.0,12.0,tint,true)
+        let path=short_path(p,d.paths.home)
+        caption(c,if path.is_empty() { title_for(p,d.paths.home) } else { path.clone() },
+            50.0,y+14.0,w-144.0,13.0,ink,selected,true)
+        if i==d.active { ui_label(c,"Current",w-77.0,y+14.0,12.0,ACCENT,true) }
+        else if i<9 { keycap(c,"⌘ ${i+1}",w-24.0,y+8.0,selected) }
+        return
+    }
+    panel_glyph(c,id,y+18.0,if warning { ink } else { tint },fill)
+    ui_label(c,action_name(id),50.0,y+14.0,13.5,ink,selected)
+    let detail=action_detail(d,id)
+    if !detail.is_empty() { keycap(c,detail,w-24.0,y+8.0,selected && !warning) }
+}
+
 priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
     if d.mode!=2 {
         if sc.popup is .Some(c) { dispose(c); sc.popup=.None }
+        if sc.shade is .Some(bg) { dispose(bg); sc.shade=.None }
         return
     }
     let rect=popup_rect(d)
+    if sc.shade.is_none() {
+        // Stretch a single translucent pixel to avoid a second Retina framebuffer.
+        let shadow=canvas(root,Rect {x:0.0,y:0.0,w:1.0,h:1.0},1.0)
+        Mac.opaque(shadow.layer,0)
+        Draw.fill(shadow.context,0.01,0.02,0.04,0.42)
+        Draw.rect(shadow.context,Rect {x:0.0,y:0.0,w:1.0,h:1.0})
+        show(shadow)
+        Mac.frame(shadow.layer,Rect {x:0.0,y:0.0,w:d.w,h:d.h-TOP})
+        sc.shade=.Some(shadow)
+    }
+    if sc.popup is .Some(old) {
+        if old.width!=rect.w || old.height!=rect.h { dispose(old); sc.popup=.None }
+    }
     if sc.popup.is_none() {
         let c=canvas(root,rect,d.scale)
-        Mac.rounded(c.layer,13.0)
+        Mac.rounded(c.layer,14.0)
         Mac.clip(c.layer,1)
-        entrance(c.layer)
+        if d.panel!=PANEL_SETTINGS || d.notice.is_empty() { entrance(c.layer) }
         sc.popup=.Some(c)
     }
     let c=sc.popup ?? return
     let h=rect.h; let w=rect.w
-    box(c,0.0,0.0,w,h,0x485363)
-    pill(c,1.0,1.0,w-2.0,h-2.0,12.0,0x1c212b)
-    box(c,1.0,h-53.0,w-2.0,1.0,0x303746)
-    ui_label(c,"ϟ",21.0,h-34.0,21.0,ACCENT,true)
-    input_field(c,d,"Type a command…",47.0,h-32.0,w-110.0,15.0)
-    pill(c,w-49.0,h-37.0,32.0,20.0,5.0,0x2b3341)
-    ui_label(c,"esc",w-42.0,h-31.0,11.0,MUTED,false)
-    let actions=choices(d.query)
+    box(c,0.0,0.0,w,h,0x485463)
+    pill(c,1.0,1.0,w-2.0,h-2.0,13.0,0x1a2029)
+    box(c,1.0,h-53.0,w-2.0,1.0,0x323b46)
+    if d.panel==PANEL_SETTINGS {
+        ui_label(c,"Settings",22.0,h-33.0,16.0,BRIGHT,true)
+        ui_label(c,"Changes save automatically",111.0,h-32.0,12.0,MUTED,false)
+    } else {
+        search_icon(c,22.0,h-34.0,ACCENT,0x1a2029)
+        input_field(c,d,if d.panel==PANEL_TABS { "Find a tab by folder or number" } else { "Search actions" },50.0,h-32.0,w-116.0,15.0)
+    }
+    keycap(c,"esc",w-19.0,h-37.0,false)
+    let actions=palette_ids(d)
     let max=page_size(rect)
     let first=palette_top(d,actions.len(),max)
     let last=std.num.min(first+max,actions.len())
     for i in first..last {
-        let n=actions[i]
-        let y=h-94.0-(i-first).to_f64()*35.0
-        if i==d.choice {
-            pill(c,9.0,y,w-18.0,34.0,7.0,0x25443f)
-            pill(c,14.0,y+8.0,3.0,18.0,1.5,ACCENT)
-        }
-        ui_label(c,action_name(n),27.0,y+12.0,13.0,if i==d.choice { ACCENT } else { BRIGHT },i==d.choice)
-        let detail=action_detail(d,n)
-        if !detail.is_empty() {
-            let strong=i==d.choice || detail=="✓"
-            ui_label(c,detail,w-73.0,y+12.0,12.0,if strong { ACCENT } else { MUTED },false)
-        }
+        let y=h-FIRST_ITEM-ITEM_HEIGHT*(i-first+1).to_f64()
+        panel_row(c,d,actions[i],y,i==d.choice)
     }
-    if actions.is_empty() { ui_label(c,"No matching commands",26.0,h-95.0,13.0,MUTED,false) }
-    ui_label(c,"↑ ↓   Navigate       ↵   Run",22.0,13.0,11.0,MUTED,false)
+    if actions.is_empty() {
+        let what=if d.panel==PANEL_TABS { "No matching tabs" } else { "No matching actions" }
+        ui_label(c,what,23.0,h-88.0,13.0,BRIGHT,true)
+        ui_label(c,"Press ⌃U to clear your search.",23.0,h-111.0,12.0,MUTED,false)
+    }
+    box(c,1.0,36.0,w-2.0,1.0,0x303946)
+    let focus=actions.get_cloned(d.choice) ?? 999
+    let hint=if d.panel==PANEL_SETTINGS {
+        if focus==26 { "← →  Adjust size     ↵  Save current size" }
+        else if focus==25 { "↵  Toggle startup hints" } else { "↑ ↓  Navigate     ↵  Set default profile" }
+    } else if actions.is_empty() { "Esc  Close" }
+        else if destructive(focus) { "↑ ↓  Navigate     ↵  Review" }
+        else { "↑ ↓  Navigate     ↵  Select" }
+    let info=if d.panel==PANEL_SETTINGS && !d.notice.is_empty() { d.notice.clone() } else { hint.clone() }
+    caption(c,info,21.0,14.0,w-114.0,11.5,MUTED,false,false)
     let position=if actions.is_empty() { "0 results" } else { "${d.choice+1}  /  ${actions.len()}" }
-    ui_label(c,position,w-77.0,13.0,11.0,MUTED,false)
+    ui_label(c,position,w-75.0,14.0,11.5,MUTED,false)
     if actions.len()>max {
-        let track=max.to_f64()*35.0
+        let track=max.to_f64()*ITEM_HEIGHT
         let bar=track*max.to_f64()/actions.len().to_f64()
         let dist=track*first.to_f64()/actions.len().to_f64()
-        pill(c,w-6.0,h-60.0-bar-dist,3.0,bar,1.5,0x596576)
+        pill(c,w-6.0,h-FIRST_ITEM-bar-dist,3.0,bar,1.5,0x596576)
     }
     show(c)
 }
 priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs } {
     let t=d.active; let k=d.tabs[t].focus
-    d.mode=0; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
+    dismiss_panel(mut d)
     let profile=d.profile.clone()
     match n {
         0 | 1 | 2 => add_shell(mut d,profile,n!=0,n==2,m),
@@ -165,8 +310,9 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
         18 => request_close(mut d,t,k),
         19 => request_quit(mut d),
         22 | 23 | 24 | 25 | 26 => remember(mut d,n),
-        27 => { d.mode=2; d.query="Settings" },
-        20 => { d.mode=2 },
+        27 => open_panel(mut d,PANEL_SETTINGS),
+        28 => open_panel(mut d,PANEL_TABS),
+        20 => open_panel(mut d,PANEL_ACTIONS),
         21 => {
             let len=d.tabs[t].panes[k].s.g.lines.len()*d.tabs[t].panes[k].s.g.w
             d.tabs[t].panes[k].sel=Selection {anchor:0,end:len}
@@ -175,13 +321,56 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
         _=>{},
     }
 }
+
+priv fn adjust_size(mut d:Desk,larger:bool) needs { Mac,std.sys.Fs } {
+    let next=std.num.clamp(d.size+(if larger { 1.0 } else { -1.0 }),9.0,30.0)
+    if next==d.size { return }
+    d.size=next; d.layout=true
+    remember(mut d,26)
+    if d.notice.starts_with("Saved") { d.notice="Default size set to ${d.size.to_u64()} pt" }
+}
+priv fn panel_choose(w:Window,mut d:Desk,m:Metrics,id:u64) needs { Mac,Pty,std.sys.Fs } {
+    if id>=64 {
+        dismiss_panel(mut d)
+        activate_tab(mut d,id-64)
+        return
+    }
+    if d.panel==PANEL_SETTINGS {
+        remember(mut d,id)
+        if d.notice.starts_with("Saved") {
+            d.notice=if id<=24 { "New tabs use ${profile_name(d.profile)}" }
+                else if id==25 { if d.show_greeting { "Startup shortcuts enabled" } else { "Startup shortcuts hidden" } }
+                else { "Default size set to ${d.size.to_u64()} pt" }
+        }
+        return
+    }
+    // A filter can leave a single destructive match under Return. The
+    // explicit review step keeps the safe Cancel button as the default.
+    if id==11 && !confirm("Clear this pane?","This removes the visible text and its scrollback.","Clear pane") { return }
+    if id==18 || id==19 {
+        let quit=id==19
+        let heading=if quit { "Quit BoltTerm?" } else { "Close the focused session?" }
+        let body=if quit { "This closes every tab and pane and stops running jobs." } else { "Any job running in this session may stop." }
+        if !confirm(heading,body,if quit { "Quit BoltTerm" } else { "Close session" }) { return }
+        dismiss_panel(mut d)
+        if quit { d.quit=true }
+        else {
+            let t=d.active
+            let k=d.tabs[t].focus
+            close_pane(mut d,t,k)
+        }
+        return
+    }
+    action(w,mut d,m,id)
+}
 priv fn palette_key(w:Window,mut d:Desk,m:Metrics,ev:Obj) needs { Mac,Pty,std.sys.Fs } {
     let code=Mac.key(ev)
     let flags=Mac.mods(ev)
-    let list=choices(d.query)
-    if code==53 || (code==35 && flags&CMD!=0) { d.mode=0 }
+    let list=palette_ids(d)
+    if code==53 || (code==35 && flags&CMD!=0) { dismiss_panel(mut d) }
+    else if d.panel==PANEL_SETTINGS && d.choice==4 && (code==123 || code==124) { adjust_size(mut d,code==124) }
     else if code==36 || code==76 {
-        if list.len()>d.choice { let id=list[d.choice]; action(w,mut d,m,id) }
+        if list.len()>d.choice { let id=list[d.choice]; panel_choose(w,mut d,m,id) }
     } else if !list.is_empty() && (code==125 || code==126 || code==48 || code==116 || code==121 || code==115 || code==119) {
         let rows=page_size(popup_rect(d))
         if code==115 { d.choice=0 }
@@ -192,18 +381,24 @@ priv fn palette_key(w:Window,mut d:Desk,m:Metrics,ev:Obj) needs { Mac,Pty,std.sy
         else { d.choice=(d.choice+1)%list.len() }
         d.page=palette_top(d,list.len(),rows)
         d.wheel=0.0
-    } else { edit_query(mut d,code,flags,to_text(Mac.chars(ev))) }
+    } else if d.panel!=PANEL_SETTINGS { edit_query(mut d,code,flags,to_text(Mac.chars(ev))) }
     d.chrome=true
 }
 priv fn palette_click(w:Window,mut d:Desk,m:Metrics,x:f64,y:f64) needs { Mac,Pty,std.sys.Fs } {
     let r=popup_rect(d)
     let top=d.h-r.y-r.h
-    if x<r.x || x>r.x+r.w || y<top || y>=top+r.h { d.mode=0; d.chrome=true; return }
-    if x>=r.x+r.w-54.0 && y<top+51.0 { d.mode=0; d.chrome=true; return }
-    let list=choices(d.query)
+    if x<r.x || x>r.x+r.w || y<top || y>=top+r.h { dismiss_panel(mut d); return }
+    if x>=r.x+r.w-54.0 && y<top+51.0 { dismiss_panel(mut d); return }
+    let list=palette_ids(d)
     let n=palette_row(d,x,y,list.len()) ?? return
     let id=list[n]
-    action(w,mut d,m,id)
+    d.choice=n
+    if d.panel==PANEL_SETTINGS && id==26 {
+        let right=r.x+r.w-x
+        if right>=17.0 && right<62.0 { adjust_size(mut d,true); return }
+        if right>=94.0 && right<=138.0 { adjust_size(mut d,false); return }
+    }
+    panel_choose(w,mut d,m,id)
 }
 test "palette filters and never runs arbitrary shell text" {
     let list=choices("zsh oh")

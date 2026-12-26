@@ -70,6 +70,7 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     Menu.insert(sessions,Menu.separator(Menu.items()))
     menu_item(sessions,target,1,"d",CMD)
     menu_item(sessions,target,2,"d",CMD|SHIFT)
+    menu_item(sessions,target,28,"p",CMD|SHIFT)
     menu_item(sessions,target,8,"]",CMD)
     menu_item(sessions,target,18,"w",CMD)
     let edit=submenu(main,"Edit")

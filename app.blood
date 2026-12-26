@@ -102,9 +102,10 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
     let kind=Mac.kind(ev)
     if (kind==10 || kind==1) && !d.notice.is_empty() { d.notice=""; d.chrome=true }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==43 { action(w,mut d,m,27); return false }
+    if kind==10 && Mac.mods(ev)&(CMD|SHIFT)==(CMD|SHIFT) && Mac.key(ev)==35 { action(w,mut d,m,28); return false }
     if kind==15 && Menu.subtype(ev)==2138 {
         let n=Menu.value(ev)
-        if n>=0 && n<=27 { action(w,mut d,m,n.to_u64()) }
+        if n>=0 && n<=28 { action(w,mut d,m,n.to_u64()) }
         return false
     }
     if d.mode==2 {
@@ -137,7 +138,7 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
         if d.h-at.y<TOP && at.x>=84.0 { return false }
     }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==35 {
-        d.mode=2; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true
+        open_panel(mut d,PANEL_ACTIONS)
         return false
     }
     if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }

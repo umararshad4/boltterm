@@ -1,16 +1,39 @@
 namespace boltterm
 
 priv fn hit_tab(d:Desk,x:f64,y:f64) -> i64 {
-    if y>=TOP || x<84.0 { return -1 }
-    if d.mode==1 && x>=d.w-324.0 { return -1 }
+    if y<6.0 || y>=TOP-6.0 || x<84.0 || x>=d.w-8.0 { return -1 }
+    if d.mode==1 {
+        if x>=d.w-42.0 { return -13 }
+        if x>=d.w-69.0 { return -12 }
+        if x>=d.w-96.0 { return -11 }
+        return -1
+    }
     if x>=d.w-80.0 { return -4 }
     if x>=d.w-125.0 { return -3 }
     if x>=d.w-159.0 { return -5 }
-    if x<90.0 { return -1 }
-    let advance=tab_width(d)
-    let k=((x-90.0)/advance).to_u64()
-    if k<tab_count(d) { return (first_tab(d)+k).to_i64() }
-    if x<90.0+tab_count(d).to_f64()*advance+31.0 { return -2 }
+    let bar=tab_strip(d)
+    if x<bar.left { return -1 }
+    let k=((x-bar.left)/bar.width).to_u64()
+    if k<bar.count {
+        let id=bar.first+k
+        let right=bar.left+(k+1).to_f64()*bar.width
+        if id==d.active && x>=right-33.0 && x<right-8.0 && y>=12.0 && y<TOP-12.0 { return -10 }
+        return id.to_i64()
+    }
+    if x<bar.add+32.0 { return -2 }
+    if bar.count<d.tabs.len() && x<bar.add+73.0 { return -6 }
+    -1
+}
+priv fn hit_chrome(d:Desk,x:f64,y:f64) -> i64 {
+    if y<TOP { return hit_tab(d,x,y) }
+    if y<d.h-FOOT || y>d.h || x<0.0 || x>=d.w { return -1 }
+    let tab=d.tabs[d.active]
+    let p=tab.panes[tab.focus]
+    if x>=7.0 && x<=profile_end(p.profile) { return -7 }
+    if x>=d.w-188.0 && x<=d.w-100.0 {
+        if p.s.g.offset>0 || p.s.g.fraction>0.0 { return -9 }
+        if tab.panes.len()==2 { return -8 }
+    }
     -1
 }
 priv fn within(v:f64,cell:f64,n:u64) -> u64 {
@@ -47,9 +70,10 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     let x=point.x; let y=d.h-point.y
     let flags=Mac.mods(ev)
     let t=d.active
-    let hover=hit_tab(d,x,y)
+    let hover=hit_chrome(d,x,y)
     if kind==5 {
         if hover!=d.hover { d.hover=hover; d.chrome=true }
+        if y<TOP || y>=d.h-FOOT { return true }
         let focus=d.tabs[t].focus; if d.tabs[t].panes[focus].s.mouse!=1003 { return true }
     }
     if kind==2 {
@@ -58,21 +82,35 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     }
     if kind==1 && y<TOP {
         if x<84.0 { return false }
-        if hover>=0 {
-            let tab=hover.to_u64()
-            let right=90.0+(tab-first_tab(d)+1).to_f64()*tab_width(d)
-            if x>=right-31.0 {
-                let k=d.tabs[tab].focus
-                request_close(mut d,tab,k)
-            } else { activate_tab(mut d,tab) }
+        if hover>=0 { activate_tab(mut d,hover.to_u64()) }
+        else if hover== -10 {
+            let k=d.tabs[t].focus
+            request_close(mut d,t,k)
+            d.hover= -1
         } else if hover== -2 || hover== -3 {
             let profile=d.profile.clone()
             add_shell(mut d,profile,hover== -3,flags&SHIFT!=0,m)
-        } else if hover== -4 { d.mode=2; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
-        else if hover== -5 { d.mode=1; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.hover= -1; d.chrome=true }
+            d.hover= -1
+        } else if hover== -4 { open_panel(mut d,PANEL_ACTIONS) }
+        else if hover== -5 { action(ui,mut d,m,3) }
+        else if hover== -6 { open_panel(mut d,PANEL_TABS) }
         else { Mac.drag(ui.win,ev) }
         return true
     }
+    if kind==1 && y>=d.h-FOOT {
+        if hover== -7 { open_panel(mut d,PANEL_SETTINGS) }
+        else if hover== -8 {
+            let k=d.tabs[t].focus
+            refocus(mut d,1-k)
+        } else if hover== -9 {
+            let k=d.tabs[t].focus
+            let lines=d.tabs[t].panes[k].s.g.offset
+            scroll(mut d.tabs[t].panes[k],-lines.to_i64())
+            d.hover= -1; d.chrome=true
+        }
+        return true
+    }
+    if (y<TOP || y>=d.h-FOOT) && !d.dragging && !d.dividing { return true }
     if d.tabs[t].panes.len()==2 {
         let stacked=d.tabs[t].stacked
         let area=d.tabs[t].panes[1].rect

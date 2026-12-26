@@ -1,13 +1,13 @@
 namespace boltterm
 
-priv const STRIP:u32=0x171b22
-priv const RULE:u32=0x272d36
-priv const MUTED:u32=0x93a0b2
+priv const STRIP:u32=0x151920
+priv const RULE:u32=0x2a303b
+priv const MUTED:u32=0xa3afbf
 priv const BRIGHT:u32=0xeff4fa
 
 priv struct Scene {
     top:Canvas,foot:Canvas,views:Vec<Surface>,divider:Option<Canvas>=.None,
-    popup:Option<Canvas>=.None,bars:Vec<Canvas>,
+    popup:Option<Canvas>=.None,shade:Option<Canvas>=.None,bars:Vec<Canvas>,
     height:f64=0.0,size:f64=0.0,scale:f64=0.0,split:f64=0.0,stacked:bool=false
 }
 priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
@@ -18,6 +18,7 @@ priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
 priv fn release_scene(mut sc:Scene) needs { Draw,Mac } {
     dispose(sc.top); dispose(sc.foot)
     if sc.popup is .Some(c) { dispose(c) }
+    if sc.shade is .Some(c) { dispose(c) }
     if sc.divider is .Some(c) { dispose(c) }
     for c in sc.bars { dispose(c) }
     for v in mut sc.views { clear_surface(mut v) }
@@ -74,91 +75,145 @@ priv fn title_for(p:Pane,home:str) -> str {
     if !p.s.title.is_empty() { return p.s.title.clone() }
     if p.profile=="exec" { "process" } else { "zsh" }
 }
-priv fn shorten(text:str,lim:u64) -> str {
-    if text.len()<=lim { return text.clone() }
-    let n=text.floor_char_boundary(sub(lim,1))
-    "${text[0..n]}…"
-}
-priv fn tab_width(d:Desk) -> f64 {
-    let space=tab_area(d)
-    std.f64.floor(std.num.clamp(space/d.tabs.len().to_f64(),84.0,198.0))
-}
-priv fn tab_area(d:Desk) -> f64 {
-    std.num.max(0.0,d.w-(if d.mode==1 { 452.0 } else { 281.0 }))
-}
-priv fn tab_count(d:Desk) -> u64 { std.num.min(d.tabs.len(),(tab_area(d)/tab_width(d)).to_u64()) }
-priv fn first_tab(d:Desk) -> u64 { sub(d.active+1,tab_count(d)) }
 
-priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
-    let c=sc.top
-    box(c,0.0,0.0,d.w,TOP,STRIP)
-    box(c,0.0,0.0,d.w,1.0,RULE)
-    let step=tab_width(d)
-    let count=tab_count(d)
-    let first=first_tab(d)
-    for k in 0..count {
-        let i=first+k
-        let x=90.0+k.to_f64()*step
+priv fn draw_tab_strip(c:Canvas,d:Desk) needs { Mac,Draw } {
+    let bar=tab_strip(d)
+    let step=bar.width
+    for k in 0..bar.count {
+        let i=bar.first+k
+        let x=bar.left+k.to_f64()*step
         let current=d.active==i
-        let over=d.hover==i.to_i64()
+        let over=d.hover==i.to_i64() || current && d.hover== -10
+        let fill=if current { 0x282f39u32 } else if over { 0x212730u32 } else { STRIP }
         if current || over {
-            pill(c,x,9.0,step-4.0,33.0,8.0,if current { 0x292f3a } else { 0x20252e })
+            pill(c,x,8.0,step-4.0,35.0,8.0,fill)
+        } else if k!=0 && d.active+1!=i {
+            box(c,x-2.0,16.0,1.0,19.0,RULE)
         }
         let tab=d.tabs[i]
         let pane=tab.panes[tab.focus]
-        let name=shorten(title_for(pane,d.paths.home),((step-59.0)/9.0).to_u64())
-        let icon=if tab.panes.len()>1 { "◫" } else { "›_" }
-        ui_label(c,icon,x+11.0,21.0,13.0,if current { ACCENT } else { MUTED },true)
-        ui_label(c,name,x+33.0,21.0,12.5,if current { BRIGHT } else { MUTED },current)
-        if current || over { ui_label(c,"×",x+step-24.0,20.0,14.0,MUTED,false) }
+        let ink=if current { ACCENT } else { MUTED }
+        if tab.panes.len()==2 {
+            window_icon(c,x+10.0,19.0,tab.stacked,true,ink,fill)
+        } else {
+            ui_label(c,"›",x+11.0,20.0,17.0,ink,true)
+            box(c,x+18.0,20.5,6.0,1.5,ink)
+        }
+        let room=step-(if current { 69.0 } else { 47.0 })
+        caption(c,title_for(pane,d.paths.home),x+33.0,21.0,room,13.0,if current || over { BRIGHT } else { MUTED },current,false)
+        if current {
+            if d.hover== -10 { pill(c,x+step-31.0,15.0,21.0,21.0,6.0,0x434d5b) }
+            ui_label(c,"×",x+step-25.5,20.5,15.0,if d.hover== -10 { BRIGHT } else { MUTED },false)
+            if tab.panes.len()==2 {
+                // Show which side of the split currently owns the keyboard.
+                let span=(step-28.0)/2.0
+                pill(c,x+12.0+tab.focus.to_f64()*span,8.0,span,2.0,1.0,ink)
+            }
+        }
     }
-    let plus=90.0+count.to_f64()*step
-    if d.hover== -2 { pill(c,plus+2.0,12.0,26.0,27.0,6.0,0x303747) }
-    ui_label(c,"+",plus+8.0,19.0,18.0,MUTED,false)
+    if d.mode==1 { return }
+    if d.hover== -2 { pill(c,bar.add+1.0,11.0,29.0,29.0,7.0,0x2a323e) }
+    plus_icon(c,bar.add+15.5,25.5,if d.hover== -2 { BRIGHT } else { MUTED })
+    if bar.count<d.tabs.len() {
+        if d.hover== -6 { pill(c,bar.add+34.0,11.0,36.0,29.0,7.0,0x2a323e) }
+        ui_label(c,"+${d.tabs.len()-bar.count}",bar.add+39.0,21.0,12.0,if d.hover== -6 { ACCENT } else { MUTED },true)
+    }
+}
+priv fn draw_toolbar(c:Canvas,d:Desk) needs { Mac,Draw } {
     if d.mode==1 {
-        pill(c,d.w-324.0,9.0,312.0,33.0,9.0,0x242b35)
+        pill(c,d.w-324.0,8.0,312.0,35.0,9.0,if d.choice==1 { 0xc06969 } else { 0x649e8c })
+        pill(c,d.w-323.0,9.0,310.0,33.0,8.0,0x202731)
         input_field(c,d,"Find in scrollback",d.w-311.0,21.0,if d.choice==1 { 140.0 } else { 208.0 },13.0)
-        if d.choice==1 { ui_label(c,"No match",d.w-163.0,21.0,11.0,0xff927e,false) }
+        if d.choice==1 { ui_label(c,"No match",d.w-163.0,21.0,11.0,0xff9990,false) }
         box(c,d.w-97.0,16.0,1.0,19.0,0x3c4653)
         let ink=if d.choice==1 || d.query.is_empty() { MUTED } else { ACCENT }
+        for n in 0..3u64 {
+            if d.hover== -11-n.to_i64() { pill(c,d.w-94.0+27.0*n.to_f64(),13.0,25.0,25.0,6.0,0x35404e) }
+        }
         ui_label(c,"↑",d.w-87.0,20.0,15.0,ink,true)
         ui_label(c,"↓",d.w-61.0,20.0,15.0,ink,true)
         ui_label(c,"×",d.w-33.0,20.0,15.0,MUTED,false)
-    } else {
-        let split_ink=if d.hover== -3 { ACCENT } else { MUTED }
-        let search_ink=if d.hover== -5 { ACCENT } else { MUTED }
-        pill(c,d.w-149.0,21.0,11.5,11.5,5.75,search_ink)
-        pill(c,d.w-147.5,22.5,8.5,8.5,4.25,STRIP)
-        for j in 0..5u64 { pill(c,d.w-140.0+j.to_f64(),21.0-j.to_f64(),2.0,2.0,1.0,search_ink) }
-        pill(c,d.w-113.0,19.0,15.0,13.0,3.0,split_ink)
-        pill(c,d.w-111.5,20.5,12.0,10.0,1.75,STRIP)
-        box(c,d.w-106.0,20.0,1.5,11.0,split_ink)
-        box(c,d.w-85.0,17.0,1.0,17.0,RULE)
-        pill(c,d.w-70.0,12.0,53.0,27.0,6.0,if d.hover== -4 { 0x353d49 } else { 0x242a33 })
-        ui_label(c,"⌘ P",d.w-56.0,21.0,12.0,BRIGHT,true)
+        return
     }
-    show(c)
-    let f=sc.foot
+    let fill=0x2a323eu32
+    if d.hover== -5 || d.hover== -3 {
+        pill(c,d.w-(if d.hover== -5 { 157.0 } else { 121.0 }),10.0,31.0,31.0,7.0,fill)
+    }
+    search_icon(c,d.w-149.0,18.0,if d.hover== -5 { ACCENT } else { MUTED },if d.hover== -5 { fill } else { STRIP })
+    window_icon(c,d.w-113.0,19.0,false,true,if d.hover== -3 { ACCENT } else { MUTED },if d.hover== -3 { fill } else { STRIP })
+    box(c,d.w-85.0,17.0,1.0,17.0,RULE)
+    pill(c,d.w-72.0,11.0,56.0,29.0,7.0,if d.hover== -4 { 0x32423f } else { 0x242a33 })
+    ui_label(c,"⌘ P",d.w-57.0,21.0,12.0,if d.hover== -4 { ACCENT } else { BRIGHT },true)
+}
+
+priv fn hover_hint(d:Desk) -> str {
+    if d.mode==2 { return "" }
+    if d.hover>=0 && d.hover.to_u64()<d.tabs.len() {
+        let idx=d.hover.to_u64()
+        let tab=d.tabs[idx]
+        let path=short_path(tab.panes[tab.focus],d.paths.home)
+        let key=if idx<9 { "⌘${idx+1}" } else { "Tab ${idx+1}" }
+        if path.is_empty() { return key }
+        return "$key   $path"
+    }
+    match d.hover {
+        -2=>"New tab   ⌘T", -3=>"Split right   ⌘D     Split below   ⇧⌘D", -4=>"Command palette   ⌘P",
+        -5=>"Find in scrollback   ⌘F", -6=>"Switch tab   ⇧⌘P", -7=>"Settings   ⌘,",
+        -8=>"Switch pane   ⌘]", -9=>"Jump to latest output",
+        -10=>if d.tabs[d.active].panes.len()==2 { "Close focused pane   ⌘W" } else { "Close tab   ⌘W" },
+        -11=>"Previous match   ⇧↵", -12=>"Next match   ↵", -13=>"Close Find   Esc", _=>"",
+    }
+}
+priv fn profile_end(name:str) -> f64 {
+    match name { "fast"=>80.0,"omz"=>116.0,_=>105.0 }
+}
+priv fn draw_footer(f:Canvas,d:Desk) needs { Mac,Draw } {
     box(f,0.0,0.0,d.w,FOOT,STRIP)
     box(f,0.0,FOOT-1.0,d.w,1.0,RULE)
-    let active=d.tabs[d.active]
-    let pane=active.panes[active.focus]
-    let g=pane.s.g
-    let status=if d.flash!=0 { 0xffba70u32 } else if pane.s.exit_code!=0 { 0xff818au32 } else { ACCENT }
+    let tab=d.tabs[d.active]
+    let p=tab.panes[tab.focus]
+    let g=p.s.g
+    let status=if d.flash!=0 { 0xffba70u32 } else if p.s.exit_code!=0 { 0xff9196u32 } else { ACCENT }
+    let end=profile_end(p.profile)
+    if d.hover== -7 { pill(f,8.0,3.0,end-8.0,22.0,5.0,0x29323c) }
     pill(f,16.0,11.0,6.0,6.0,3.0,status)
-    let profile=match pane.profile { "personal"=>"Personal", "omz"=>"Oh My Zsh", "exec"=>"Process", _=>"Fast" }
-    ui_label(f,profile,30.0,10.0,11.5,BRIGHT,true)
-    let prefix=if pane.profile=="fast" { 73.0 } else { 111.0 }
-    let path=if pane.s.cwd==d.paths.home { "~" }
-        else if pane.s.cwd.starts_with("${d.paths.home}/") { "~${pane.s.cwd[d.paths.home.len()..pane.s.cwd.len()]}" }
-        else { pane.s.cwd.clone() }
-    let loc=if !d.notice.is_empty() { d.notice.clone() } else if g.offset==0 { shorten(path,((d.w-330.0)/8.0).to_u64()) } else { "↑  ${g.offset} lines back" }
-    ui_label(f,loc,prefix,10.0,11.5,MUTED,false)
-    let flag=if active.panes.len()==2 { "Pane ${active.focus+1} / 2" } else if pane.s.alt { "Alternate" } else if pane.s.exit_code>0 { "Exit ${pane.s.exit_code}" } else { "UTF-8" }
-    ui_label(f,flag,d.w-190.0,10.0,11.0,MUTED,false)
-    ui_label(f,"${g.w} × ${g.h}",d.w-105.0,10.0,11.0,MUTED,false)
-    ui_label(f,"ϟ",d.w-29.0,8.0,15.0,ACCENT,true)
-    show(f)
+    ui_label(f,profile_name(p.profile),30.0,10.0,11.5,BRIGHT,true)
+    ui_label(f,"⌄",end-18.0,11.0,12.5,if d.hover== -7 { ACCENT } else { MUTED },true)
+    box(f,end+6.0,8.0,1.0,12.0,RULE)
+    let hint=hover_hint(d)
+    let loc=if !d.notice.is_empty() { d.notice.clone() }
+        else if !hint.is_empty() { hint.clone() }
+        else if g.offset!=0 { if g.offset==1 { "1 line back" } else { "${g.offset} lines back" } }
+        else { short_path(p,d.paths.home) }
+    let prominent=!d.notice.is_empty() || !hint.is_empty()
+    let tools= !prominent || d.w>680.0 || d.hover== -8 || d.hover== -9
+    let scrolling=g.offset!=0 || g.fraction>0.0
+    let flag=if scrolling { "↓ Latest" } else if tab.panes.len()==2 { "Pane ${tab.focus+1} of 2" }
+        else if p.s.alt { "Alternate" } else if p.s.exit_code!=0 { "Exit ${p.s.exit_code}" } else { "UTF-8" }
+    let room=d.w-end-(if tools { 212.0 } else { 120.0 })
+    caption(f,loc,end+19.0,10.0,room,11.5,if prominent { BRIGHT } else { MUTED },false,!prominent || d.hover>=0)
+    if tools {
+        let over=d.hover== -8 || d.hover== -9
+        if over { pill(f,d.w-187.0,3.0,83.0,22.0,5.0,0x2b3741) }
+        let tone=if scrolling || over { ACCENT } else if p.s.exit_code!=0 && !p.s.alt && tab.panes.len()==1 { status } else { MUTED }
+        caption(f,flag,d.w-180.0,10.0,78.0,11.5,tone,false,false)
+    }
+    box(f,d.w-96.0,8.0,1.0,12.0,RULE)
+    let size=make_line(Draw.ui(Draw.fonts(),11.5,0.0),"${g.w} × ${g.h}",MUTED)
+    defer Draw.free(size)
+    Draw.position(f.context,d.w-16.0-std.f64.ceil(Draw.advance_line(size,0,0,0)),10.0)
+    Draw.draw_line(size,f.context)
+}
+priv fn paint_chrome(sc:Scene,d:Desk) needs { Mac,Draw } {
+    if d.mode==2 && sc.popup.is_some() { return }
+    let c=sc.top
+    box(c,0.0,0.0,d.w,TOP,STRIP)
+    box(c,0.0,0.0,d.w,1.0,RULE)
+    draw_tab_strip(c,d)
+    draw_toolbar(c,d)
+    show(c)
+    draw_footer(sc.foot,d)
+    show(sc.foot)
 }
 
 priv fn scroll_bar(bar:Canvas,p:Pane) needs { Mac,Draw } {
