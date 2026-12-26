@@ -5,6 +5,7 @@ Package {
     entry: "boltterm.main"
     ffi: Ffi { symbols: [
         "pthread_self",
+        "pthread_main_np",
         "pthread_override_qos_class_start_np",
         "pthread_override_qos_class_end_np",
         "kqueue",

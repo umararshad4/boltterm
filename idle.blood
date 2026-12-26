@@ -43,7 +43,9 @@ priv fn receive_task(ch:std.sync.Channel<Pane>,signal:i32,launch:bool) -> Option
     let buf:[u8;8192]=[0;8192]
     let limit=if launch { 4096u64 } else { 8192u64 }
     let deadline=if launch { Intake.time(8)+64000000 } else { 0u64 }
-    let timeout=if launch { 16i32 } else { 420i32 }
+    // A slow executable may need several scheduler turns before it writes.
+    // Only a concurrent reader may wait for the first bytes during launch.
+    let timeout=if !launch { 420i32 } else if Intake.on_main()!=0 { 0i32 } else { 64i32 }
     while Intake.wait(mut watch,if launch { 1u32 } else { 2u32 },timeout)>0 && watch[0].returned!=0 {
         let n=Intake.read(p.shell.fd,mut buf,limit)
         if n<=0 { break }
@@ -56,7 +58,7 @@ priv fn receive_task(ch:std.sync.Channel<Pane>,signal:i32,launch:bool) -> Option
             if !p.s.answer.is_empty() { break }
         }
         if !launch || p.batch>=1048576 || Intake.time(8)>=deadline { break }
-        timeout=2
+        if timeout!=0 { timeout=2 }
     }
     if !launch && watch[0].returned!=0 { let _=Intake.write(signal,[1u8],1) }
     .Some(move p)
