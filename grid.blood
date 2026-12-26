@@ -25,7 +25,9 @@ priv fn extend_style(mut row:Row,style:Cell) -> bool {
         return true
     }
     let n=row.runs.len()
-    if n==0 && row.uniform==style || n>0 && row.runs[n-1].style==style { return true }
+    let last=if n==0 { row.uniform } else { row.runs[n-1].style }
+    if last.fg==style.fg && last.bg==style.bg && last.flags==style.flags &&
+        last.cp==style.cp && last.suffix==style.suffix { return true }
     if n>=12 { return false }
     if n==0 && row.runs.cap()==0 { row.runs=Vec.with_capacity(6) }
     row.runs.push(Run {start:row.used,style:style})

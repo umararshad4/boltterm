@@ -136,7 +136,10 @@ priv fn print_end(data:[u8],start:u64,end:u64) -> u64 {
     // or non-ASCII byte ends the run, clamped to the current row.
     while i<end && i+16<=data.len() {
         let v=std.simd.u8x16.load(data,i)
-        let rejected=std.simd.boolx16.bitmask(std.simd.u8x16.in_range(v,32,126)) ^ 65535u32
+        // Printable ASCII is [32,126]. Unsigned wrapping sends bytes
+        // below the lower bound above 95 in the same lane comparison.
+        let valid=std.simd.u8x16.wrapping_sub(v,std.simd.u8x16.splat(32))<std.simd.u8x16.splat(95)
+        let rejected=std.simd.boolx16.bitmask(valid) ^ 65535u32
         if rejected!=0 { return std.num.min(end,i+rejected.trailing_zeros().to_u64()) }
         i+=16
     }

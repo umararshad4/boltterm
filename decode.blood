@@ -74,6 +74,30 @@ priv fn control_byte(mut s:Screen,b:u8) {
 @inline(always)
 @overflow(wrap)
 priv fn scan_params(mut s:Screen,bytes:[u8],start:u64) -> u64 {
+    // A complete short SGR needs only the selector. Defer the general
+    // parameter accumulator until we know we have a longer command.
+    if start+2<=bytes.len() {
+        let b=bytes[start]
+        if b>=48 && b<=57 && bytes[start+1]==109 {
+            let n=(b-48).to_u32()
+            s.args[0]=n
+            if n==0 { s.g.style=Cell {} } else { sgr(mut s.g.style,s.args[0..1]) }
+            s.state=0
+            return start+2
+        }
+        if start+3<=bytes.len() && bytes[start+2]==109 && b>=48 && b<=57 {
+            let second=bytes[start+1]
+            if second>=48 && second<=57 {
+                let n=10*(b-48).to_u32()+(second-48).to_u32()
+                s.args[0]=n
+                if n>=30 && n<=37 { s.g.style.fg=palette(n-30) }
+                else if n>=40 && n<=47 { s.g.style.bg=palette(n-40) }
+                else { sgr(mut s.g.style,s.args[0..1]) }
+                s.state=0
+                return start+3
+            }
+        }
+    }
     let i=start
     let arg:u32=0
     let n:u64=0

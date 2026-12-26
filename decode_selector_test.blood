@@ -1,0 +1,34 @@
+namespace boltterm
+
+test "every one- and two-digit rendition selector matches fragmented input" {
+    for code in 0..100u64 {
+        let selector="\x1b[${code}m"
+        let stream:[u8]=selector
+        let full=screen(16,2,0)
+        feed(mut full,"\x1b[1;3;7;38;2;50;60;70;45m")
+        feed(mut full,stream)
+        let slow=screen(16,2,0)
+        feed(mut slow,"\x1b[1;3;7;38;2;50;60;70;45m")
+        for byte in stream { feed(mut slow,[byte]) }
+        assert full.g.style==slow.g.style && full.state==slow.state && full.last==slow.last
+        assert full.args[0]==slow.args[0]
+        if code<10 {
+            let padded=screen(16,2,0)
+            feed(mut padded,"\x1b[1;3;7;38;2;50;60;70;45m\x1b[0${code}m")
+            assert full.g.style==padded.g.style
+        }
+    }
+}
+
+test "SIMD printable classification agrees with scalar checks for all bytes and lanes" {
+    let bytes:[u8;34]=[65;34]
+    for lane in 1..33u64 {
+        for n in 0..256u64 {
+            bytes[lane]=n.to_u8()
+            let expected=if n>=32 && n<=126 { 33u64 } else { lane }
+            assert print_end(bytes,1,33)==expected
+            assert print_end(bytes,1,18)==std.num.min(18,expected)
+        }
+        bytes[lane]=65
+    }
+}
