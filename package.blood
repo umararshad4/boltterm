@@ -4,6 +4,9 @@ Package {
     toolchain: "0.0.23"
     entry: "boltterm.main"
     ffi: Ffi { symbols: [
+        "pthread_self",
+        "pthread_override_qos_class_start_np",
+        "pthread_override_qos_class_end_np",
         "kqueue",
         "kevent64",
         "frame",
