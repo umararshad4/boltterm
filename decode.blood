@@ -8,10 +8,10 @@ priv fn osc(mut s:Screen) {
     let value=text[sep+1..text.len()]
     if tag=="0" || tag=="2" {
         let n=value.floor_char_boundary(std.num.min(128,value.len()))
-        s.title=value[0..n].clone()
+        if s.title!=value[0..n] { s.title=value[0..n].clone(); s.metadata_changed=true }
     } else if tag=="7" && value.starts_with("file://localhost/") {
         // For display only. Never interpolate a child-provided path into a command.
-        s.cwd=value[16..value.len()].clone()
+        if s.cwd!=value[16..value.len()] { s.cwd=value[16..value.len()].clone(); s.metadata_changed=true }
     } else if tag=="133" {
         if value=="A" || value.starts_with("A;") {
             s.prompt_count+=1
@@ -262,4 +262,17 @@ test "numeric CSI resumes across arbitrary splits, unusual fields and cancellati
             for i in 0..row.used { assert cell_at(row,i)==cell_at(expected,i) }
         }
     }
+}
+
+test "late OSC titles and paths repaint chrome even without a new prompt" {
+    let s=screen(12,4,12)
+    feed(mut s,"\x1b]133;A\x07\x1b]7;file://localhost/new")
+    assert !s.metadata_changed && s.prompt_count==1
+    feed(mut s,"/directory\x07")
+    assert s.metadata_changed && s.cwd=="/new/directory"
+    s.metadata_changed=false
+    feed(mut s,"\x1b]7;file://localhost/new/directory\x07")
+    assert !s.metadata_changed
+    feed(mut s,"\x1b]2;building\x07")
+    assert s.metadata_changed && s.title=="building"
 }

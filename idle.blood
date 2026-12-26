@@ -81,7 +81,7 @@ priv fn wait_for_event(w:Window,mut d:Desk,mode:Obj,delay:f64,b:Bridge,ch:std.sy
             ready.last_output=std.sys.Clock.now()
             if !syncing && ready.s.synchronized { ready.sync_start=ready.last_output }
         }
-        if ready.s.prompt_count!=prompts { d.chrome=true }
+        if ready.s.prompt_count!=prompts || ready.s.metadata_changed { ready.s.metadata_changed=false; d.chrome=true }
         if ready.s.bell {
             ready.s.bell=false
             d.flash=std.sys.Clock.now()+200000000

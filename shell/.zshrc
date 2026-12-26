@@ -116,8 +116,12 @@ autoload -Uz add-zsh-hook
 function _boltterm_precmd {
   local last_status=$?
   if [[ -t 1 && $TERM_PROGRAM == BoltTerm ]]; then
-    printf '\033]133;D;%d\007\033]133;A\007' "$last_status"
-    if [[ $PWD != *[[:cntrl:]]* ]]; then printf '\033]7;file://localhost%s\007' "$PWD"; fi
+    # Emit the prompt marker last, even when the PTY splits the write.
+    if [[ $PWD != *[[:cntrl:]]* ]]; then
+      printf '\033]133;D;%d\007\033]7;file://localhost%s\007\033]133;A\007' "$last_status" "$PWD"
+    else
+      printf '\033]133;D;%d\007\033]133;A\007' "$last_status"
+    fi
   fi
 }
 function _boltterm_preexec {

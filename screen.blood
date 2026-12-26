@@ -4,7 +4,7 @@ priv struct Screen {
     g:Grid, spare:Grid, history:u64, alt:bool=false, cursor:bool=true, cursor_keys:bool=false,
     paste:bool=false, focus:bool=false, mouse:u32=0, sgr_mouse:bool=false, insert:bool=false,
     origin:bool=false, synchronized:bool=false, shape:u32=5, lineart:bool=false,
-    title:str="", cwd:str="", exit_code:u64=0, prompt_count:u64=0,
+    metadata_changed:bool=false,title:str="", cwd:str="", exit_code:u64=0, prompt_count:u64=0,
     answer:std.bytes.Bytes, suffixes:Vec<str>, ids:Map<str,u16>,
     // Escape state and an incomplete scalar can survive any PTY read boundary.
     state:u8=0, args:[u32;32]=[0;32], last:u64=0, prefix:u8=0, inter:u8=0,

@@ -210,7 +210,10 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
 }
 
 priv fn output_events(mut d:Desk,t:u64,k:u64,prompts:u64,now:u64) {
-    if d.tabs[t].panes[k].s.prompt_count!=prompts { d.chrome=true }
+    if d.tabs[t].panes[k].s.prompt_count!=prompts || d.tabs[t].panes[k].s.metadata_changed {
+        d.tabs[t].panes[k].s.metadata_changed=false
+        d.chrome=true
+    }
     if d.tabs[t].panes[k].s.bell {
         d.tabs[t].panes[k].s.bell=false
         d.flash=now+200000000
