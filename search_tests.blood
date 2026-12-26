@@ -86,3 +86,28 @@ test "single-column, rare-byte and multi-lane queries respect cursor bounds" {
     let long_hit=locate(s,"abcdefghijklmnopqrstuvwxyz-123456789-xyz",0,true) ?? Selection {}
     assert copy_range(s,long_hit)=="ABCDEFGHIJKLMNOPQRSTUVWXYZ-123456789-xYz"
 }
+
+test "an absent CJK scalar can reject compact and materialized text without a UTF-8 buffer" {
+    let s=screen(80,3,10)
+    for i in 0..16u64 {
+        feed(mut s,"café · 123\r\n开发环境 — 端口 $i\r\n")
+    }
+    let before=std.perf.heap_allocs()
+    let miss=locate(s,"中文",0,true)
+    let allocations=std.perf.heap_allocs()-before
+    assert miss.is_none() && allocations==0
+    let found=locate(s,"端口 15",0,true) ?? Selection {}
+    assert copy_range(s,found)=="端口 15"
+}
+
+test "long copied ASCII spans in a Unicode row flush correctly around hidden cells and suffixes" {
+    let s=screen(1024,2,1)
+    let block=""
+    for _ in 0..256u64 { block.push("A") }
+    feed(mut s,"$block${block}界\x1b[8msecret\x1b[0me\u{301}$block!")
+    let text=copy_range(s,Selection {anchor:0,end:1024})
+    assert text=="$block${block}界      é$block!"
+    assert locate(s,"secret",0,false).is_none()
+    let mark=locate(s,"\u{301}",0,false) ?? Selection {}
+    assert copy_range(s,mark)=="é"
+}

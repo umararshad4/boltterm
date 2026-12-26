@@ -2,6 +2,7 @@ namespace boltterm
 
 // Color and weight changes leave the byte stream searchable. A hidden
 // segment must go through the same redaction path as individual cells.
+@inline(always)
 priv fn direct_text(row:Row) -> bool {
     if row.text.is_empty() || row.uniform.flags&HIDDEN!=0 { return false }
     for run in row.runs { if run.style.flags&HIDDEN!=0 { return false } }
@@ -17,6 +18,24 @@ priv fn append_visible(mut data:std.bytes.Bytes,c:Cell,tails:Vec<str>) {
     if c.suffix!=0 { data.push_str(tails[c.suffix.to_u64()]) }
 }
 
+// Emit contiguous ASCII bytes in batches inside a materialized row.
+// Wide cells, suffix glyphs and concealed spans keep their display mapping.
+@inline(never)
+priv fn append_cells(mut out:std.bytes.Bytes,cells:[Cell],tails:Vec<str>) {
+    let block:[u8;256]=[0;256]
+    let n:u64=0
+    for c in cells {
+        if c.cp!=0 && c.cp<128 && c.suffix==0 && c.flags&HIDDEN==0 {
+            block[n]=c.cp.to_u8()
+            n+=1
+            if n==256 { out.push_bytes(block); n=0 }
+        } else {
+            if n!=0 { out.push_bytes(block[0..n]); n=0 }
+            append_visible(mut out,c,tails)
+        }
+    }
+    if n!=0 { out.push_bytes(block[0..n]) }
+}
 priv fn copy_range(s:Screen,sel:Selection) -> str {
     let start=std.num.min(sel.anchor,sel.end)
     let end=std.num.min(std.num.max(sel.anchor,sel.end),s.g.w*s.g.lines.len())
@@ -42,7 +61,8 @@ priv fn copy_range(s:Screen,sel:Selection) -> str {
             } else { out.push_bytes(bytes[left..stop]) }
         } else if left<stop {
             if left>0 && cell_at(row,left).cp==0 { left-=1 }
-            for i in left..stop { append_visible(mut out,cell_at(row,i),s.suffixes) }
+            if row.text.is_empty() { append_cells(mut out,row.cells.view_of()[left..stop],s.suffixes) }
+            else { for i in left..stop { append_visible(mut out,cell_at(row,i),s.suffixes) } }
         }
         if right==s.g.w && !row.wrapped {
             let last=out.len()

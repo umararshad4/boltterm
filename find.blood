@@ -3,13 +3,23 @@ namespace boltterm
 // Probe the rarest query byte in either ASCII case with Blood's SIMD
 // scanner. Only the surviving candidates need a full comparison.
 @derive(Copy)
-priv struct Probe { offset:u64,first:u8,other:u8,ascii:bool }
-priv fn probe_for(q:[u8]) -> Probe {
+priv struct Probe { offset:u64,first:u8,other:u8,ascii:bool,cp:u32=0 }
+priv fn probe_for(query:str) -> Probe {
+    let q:[u8]=query
     let key:u64=0
     if q.len()>=2 { let (a,_)=std.bytes.find_pair_offsets(q); key=a }
     let first=q[key]
     let letter=(first>=65 && first<=90) || (first>=97 && first<=122)
-    Probe {offset:key,first:first,other:if letter { first^32 } else { first },ascii:std.bytes.is_ascii(q)}
+    let p=Probe {offset:key,first:first,other:if letter { first^32 } else { first },ascii:std.bytes.is_ascii(q)}
+    if !p.ascii {
+        for c in query.chars() {
+            if c>=128 {
+                p.cp=c.to_u64().to_u32()
+                if c>255 { break }
+            }
+        }
+    }
+    p
 }
 
 priv fn byte_match(data:[u8],q:str,p:Probe,left:u64,right:u64,back:bool) -> Option<u64> {
@@ -32,6 +42,15 @@ priv fn byte_match(data:[u8],q:str,p:Probe,left:u64,right:u64,back:bool) -> Opti
     best
 }
 
+// Before projecting UTF-8, reject dense rows that cannot contain the
+// non-ASCII probe. Combining suffixes may contain a match of their own.
+priv fn maybe_unicode(cells:[Cell],cp:u32) -> bool {
+    for c in cells {
+        if c.suffix!=0 || c.cp==cp { return true }
+    }
+    false
+}
+
 // Keep an end-byte offset for each real terminal column. Zero-width
 // marks belong to the base, and a trailing wide cell repeats its end.
 // The buffers retain capacity across the entire query.
@@ -42,22 +61,21 @@ priv struct SearchRow { data:std.bytes.Bytes, ends:Vec<u64>, ascii:Vec<u8>=[] }
 // Combining suffixes or hidden glyphs require the exact display mapping.
 priv fn project_ascii(cells:[Cell],mut dst:[u8]) -> bool {
     assert cells.len()<=dst.len()
+    let complex:u16=0
     for i in 0..cells.len() {
         let c=cells[i]
-        if c.suffix!=0 || c.flags&HIDDEN!=0 { return false }
+        complex|=c.suffix|(c.flags&HIDDEN)
         dst[i]=if c.cp>0 && c.cp<128 { c.cp.to_u8() } else { 255u8 }
     }
-    true
+    complex==0
 }
 
 priv fn row_match(row:Row,tails:Vec<str>,q:str,p:Probe,left:u64,right:u64,back:bool,mut scratch:SearchRow) -> Option<Selection> {
     if row.used==0 || left>=row.used || left>=right { return .None }
-    if direct_text(row) {
-        if p.ascii {
-            let x=byte_match(row.text.view_of(),q,p,left,right,back) ?? return .None
-            return .Some(Selection {anchor:x,end:x+q.len()})
-        }
-        if !row.latin { return .None }
+    if !p.ascii && direct_text(row) {
+        if !row.latin || p.cp>255 || std.bytes.find_byte(row.text.view_of(),0,row.used,p.cp.to_u8())==row.used { return .None }
+    } else if !p.ascii && row.text.is_empty() && !maybe_unicode(row.cells.view_of()[0..row.used],p.cp) {
+        return .None
     } else if p.ascii && row.text.is_empty() {
         if scratch.ascii.len()<row.used { scratch.ascii.resize_u8(row.cells.len(),0) }
         if project_ascii(row.cells.view_of()[0..row.used],mut scratch.ascii.view_of_mut()) {
@@ -101,6 +119,13 @@ priv fn locate(s:Screen,query:str,from:u64,back:bool) -> Option<Selection> {
         let row=s.g.lines[index(s.g,y)]
         let left=if !back && offset==0 { col } else if back && offset==rows { col+1 } else { 0u64 }
         let right=if back && offset==0 { col+1 } else if !back && offset==rows { col } else { width }
+        if p.ascii && direct_text(row) {
+            if byte_match(row.text.view_of(),query,p,left,right,back) is .Some(at) {
+                let anchor=y*width+at
+                return .Some(Selection {anchor:anchor,end:anchor+query.len()})
+            }
+            continue
+        }
         if row_match(row,s.suffixes,query,p,left,right,back,mut scratch) is .Some(hit) {
             return .Some(Selection {anchor:y*width+hit.anchor,end:y*width+hit.end})
         }
