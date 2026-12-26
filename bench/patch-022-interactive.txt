@@ -1,0 +1,344 @@
+trial Sat Dec 26 06:28:04 UTC 2026
+BoltTerm 0.2.1
+8000000 bytes 3530 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 13693 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 625 ns · p95 625 ns · p99 750 ns
+8 panes · p50 2375 ns · p95 2417 ns · p99 2500 ns
+24 panes · p50 6375 ns · p95 6459 ns · p99 6542 ns
+48 panes · p50 12042 ns · p95 12417 ns · p99 12708 ns
+30 rows 1.0 step p50 23292 ns p95 25750 ns p99 28042 ns total 597
+30 rows 0.25 step p50 625 ns p95 22000 ns p99 23792 ns total 147
+30 rows 3.0 step p50 58083 ns p95 62792 ns p99 65875 ns total 1797
+75 rows 1.0 step p50 33542 ns p95 39334 ns p99 52792 ns total 597
+75 rows 0.25 step p50 875 ns p95 31834 ns p99 34792 ns total 147
+75 rows 3.0 step p50 73770 ns p95 89625 ns p99 118959 ns total 1797
+typing · p50 12 µs · p95 14 µs · p99 14 µs · allocs 0 copies 0 rows 100
+counters · p50 678 µs · p95 726 µs · p99 755 µs · allocs 0 copies 0 rows 3000
+logs · p50 1414 µs · p95 1454 µs · p99 1495 µs · allocs 0 copies 0 rows 3000
+dense · p50 1495 µs · p95 1558 µs · p99 1566 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 127 µs · oldest 197 µs · copy 960720 bytes 112 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 134 µs · oldest 206 µs · copy 960720 bytes 117 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1635 µs · oldest 2186 µs · copy 1000840 bytes 2209 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 3073 µs · oldest 3516 µs · copy 1000845 bytes 2211 µs · miss allocations 8
+latin · 10030 rows · median of 11 · missing 3664 µs · oldest 3712 µs · copy 960725 bytes 332 µs · miss allocations 8
+128 bytes · p50 11 µs · p95 12 µs · p99 20 µs
+768 bytes · p50 28 µs · p95 42 µs · p99 47 µs
+4096 bytes · p50 94 µs · p95 116 µs · p99 124 µs
+12288 bytes · p50 193 µs · p95 206 µs · p99 270 µs
+24576 bytes · p50 1664 µs · p95 1702 µs · p99 1723 µs
+65536 bytes · p50 2202 µs · p95 3325 µs · p99 3497 µs
+124 to 112 columns · median 194 µs · max 210 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1211 µs · max 1248 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 435 µs · p95 508 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:07 UTC 2026
+BoltTerm 0.2.2
+8000000 bytes 2534 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11370 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 583 ns · p95 625 ns · p99 708 ns
+8 panes · p50 916 ns · p95 917 ns · p99 959 ns
+24 panes · p50 958 ns · p95 959 ns · p99 1000 ns
+48 panes · p50 1000 ns · p95 1042 ns · p99 1125 ns
+30 rows 1.0 step p50 15250 ns p95 18541 ns p99 22083 ns total 597
+30 rows 0.25 step p50 667 ns p95 16000 ns p99 25584 ns total 147
+30 rows 3.0 step p50 46417 ns p95 56459 ns p99 68417 ns total 1797
+75 rows 1.0 step p50 17583 ns p95 27792 ns p99 39125 ns total 597
+75 rows 0.25 step p50 917 ns p95 16625 ns p99 18416 ns total 147
+75 rows 3.0 step p50 51750 ns p95 63583 ns p99 80625 ns total 1797
+typing · p50 9 µs · p95 10 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 508 µs · p95 586 µs · p99 755 µs · allocs 0 copies 0 rows 3000
+logs · p50 1415 µs · p95 1570 µs · p99 1619 µs · allocs 0 copies 0 rows 3000
+dense · p50 1482 µs · p95 1530 µs · p99 1551 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 115 µs · oldest 185 µs · copy 960720 bytes 109 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 123 µs · oldest 197 µs · copy 960720 bytes 114 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1523 µs · oldest 2255 µs · copy 1000840 bytes 1334 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 1436 µs · oldest 1898 µs · copy 1000845 bytes 1321 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 42 µs · oldest 38 µs · copy 960725 bytes 327 µs · miss allocations 0
+128 bytes · p50 13 µs · p95 17 µs · p99 18 µs
+768 bytes · p50 25 µs · p95 31 µs · p99 38 µs
+4096 bytes · p50 95 µs · p95 120 µs · p99 142 µs
+12288 bytes · p50 193 µs · p95 238 µs · p99 286 µs
+24576 bytes · p50 396 µs · p95 448 µs · p99 454 µs
+65536 bytes · p50 961 µs · p95 1036 µs · p99 1091 µs
+124 to 112 columns · median 227 µs · max 237 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1274 µs · max 1303 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 371 µs · p95 449 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:09 UTC 2026
+BoltTerm 0.2.2
+8000000 bytes 2484 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11440 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 625 ns · p95 625 ns · p99 750 ns
+8 panes · p50 917 ns · p95 917 ns · p99 959 ns
+24 panes · p50 958 ns · p95 1042 ns · p99 1084 ns
+48 panes · p50 1000 ns · p95 1042 ns · p99 1084 ns
+30 rows 1.0 step p50 15250 ns p95 18583 ns p99 20916 ns total 597
+30 rows 0.25 step p50 666 ns p95 14875 ns p99 16625 ns total 147
+30 rows 3.0 step p50 44167 ns p95 50084 ns p99 58166 ns total 1797
+75 rows 1.0 step p50 15979 ns p95 21125 ns p99 32791 ns total 597
+75 rows 0.25 step p50 875 ns p95 16458 ns p99 18083 ns total 147
+75 rows 3.0 step p50 46292 ns p95 52125 ns p99 63041 ns total 1797
+typing · p50 8 µs · p95 10 µs · p99 13 µs · allocs 0 copies 0 rows 100
+counters · p50 457 µs · p95 493 µs · p99 501 µs · allocs 0 copies 0 rows 3000
+logs · p50 1417 µs · p95 1468 µs · p99 1539 µs · allocs 0 copies 0 rows 3000
+dense · p50 1479 µs · p95 1520 µs · p99 1566 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 115 µs · oldest 189 µs · copy 960720 bytes 110 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 124 µs · oldest 196 µs · copy 960720 bytes 115 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1527 µs · oldest 2186 µs · copy 1000840 bytes 1341 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 1413 µs · oldest 1860 µs · copy 1000845 bytes 1328 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 40 µs · oldest 38 µs · copy 960725 bytes 326 µs · miss allocations 0
+128 bytes · p50 13 µs · p95 18 µs · p99 19 µs
+768 bytes · p50 27 µs · p95 31 µs · p99 33 µs
+4096 bytes · p50 95 µs · p95 128 µs · p99 143 µs
+12288 bytes · p50 194 µs · p95 273 µs · p99 284 µs
+24576 bytes · p50 406 µs · p95 442 µs · p99 464 µs
+65536 bytes · p50 960 µs · p95 1047 µs · p99 1107 µs
+124 to 112 columns · median 227 µs · max 245 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1271 µs · max 1311 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 418 µs · p95 510 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:10 UTC 2026
+BoltTerm 0.2.1
+8000000 bytes 2822 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 12015 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 583 ns · p95 625 ns · p99 709 ns
+8 panes · p50 2292 ns · p95 2334 ns · p99 2375 ns
+24 panes · p50 6000 ns · p95 6125 ns · p99 6417 ns
+48 panes · p50 11833 ns · p95 12041 ns · p99 12791 ns
+30 rows 1.0 step p50 23042 ns p95 25083 ns p99 26417 ns total 597
+30 rows 0.25 step p50 625 ns p95 22250 ns p99 23709 ns total 147
+30 rows 3.0 step p50 56875 ns p95 61167 ns p99 63166 ns total 1797
+75 rows 1.0 step p50 31625 ns p95 35417 ns p99 45542 ns total 597
+75 rows 0.25 step p50 834 ns p95 30083 ns p99 32292 ns total 147
+75 rows 3.0 step p50 67917 ns p95 73750 ns p99 86875 ns total 1797
+typing · p50 12 µs · p95 13 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 658 µs · p95 691 µs · p99 699 µs · allocs 0 copies 0 rows 3000
+logs · p50 1387 µs · p95 1519 µs · p99 1561 µs · allocs 0 copies 0 rows 3000
+dense · p50 1554 µs · p95 1751 µs · p99 1810 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 131 µs · oldest 203 µs · copy 960720 bytes 116 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 138 µs · oldest 208 µs · copy 960720 bytes 119 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1777 µs · oldest 2282 µs · copy 1000840 bytes 2235 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2968 µs · oldest 3409 µs · copy 1000845 bytes 2141 µs · miss allocations 8
+latin · 10030 rows · median of 11 · missing 3555 µs · oldest 3583 µs · copy 960725 bytes 315 µs · miss allocations 8
+128 bytes · p50 13 µs · p95 18 µs · p99 25 µs
+768 bytes · p50 27 µs · p95 32 µs · p99 34 µs
+4096 bytes · p50 91 µs · p95 103 µs · p99 120 µs
+12288 bytes · p50 190 µs · p95 251 µs · p99 278 µs
+24576 bytes · p50 1818 µs · p95 2036 µs · p99 2063 µs
+65536 bytes · p50 3427 µs · p95 3843 µs · p99 3940 µs
+124 to 112 columns · median 263 µs · max 401 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1181 µs · max 1333 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 411 µs · p95 476 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:13 UTC 2026
+BoltTerm 0.2.2
+8000000 bytes 2606 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11877 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 583 ns · p95 625 ns · p99 667 ns
+8 panes · p50 875 ns · p95 917 ns · p99 959 ns
+24 panes · p50 917 ns · p95 1000 ns · p99 1042 ns
+48 panes · p50 1000 ns · p95 1000 ns · p99 1042 ns
+30 rows 1.0 step p50 14834 ns p95 17792 ns p99 21458 ns total 597
+30 rows 0.25 step p50 625 ns p95 14417 ns p99 16000 ns total 147
+30 rows 3.0 step p50 43875 ns p95 48750 ns p99 50166 ns total 1797
+75 rows 1.0 step p50 16083 ns p95 21083 ns p99 30042 ns total 597
+75 rows 0.25 step p50 834 ns p95 15708 ns p99 16792 ns total 147
+75 rows 3.0 step p50 46250 ns p95 53625 ns p99 61541 ns total 1797
+typing · p50 8 µs · p95 8 µs · p99 10 µs · allocs 0 copies 0 rows 100
+counters · p50 454 µs · p95 482 µs · p99 491 µs · allocs 0 copies 0 rows 3000
+logs · p50 1371 µs · p95 1405 µs · p99 1412 µs · allocs 0 copies 0 rows 3000
+dense · p50 1443 µs · p95 1466 µs · p99 1474 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 111 µs · oldest 183 µs · copy 960720 bytes 106 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 116 µs · oldest 189 µs · copy 960720 bytes 111 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1436 µs · oldest 2160 µs · copy 1000840 bytes 1295 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 1255 µs · oldest 1842 µs · copy 1000845 bytes 1281 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 36 µs · oldest 36 µs · copy 960725 bytes 311 µs · miss allocations 0
+128 bytes · p50 13 µs · p95 18 µs · p99 23 µs
+768 bytes · p50 27 µs · p95 30 µs · p99 34 µs
+4096 bytes · p50 91 µs · p95 96 µs · p99 103 µs
+12288 bytes · p50 191 µs · p95 236 µs · p99 275 µs
+24576 bytes · p50 392 µs · p95 450 µs · p99 476 µs
+65536 bytes · p50 980 µs · p95 1070 µs · p99 1077 µs
+124 to 112 columns · median 219 µs · max 224 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1212 µs · max 1225 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 424 µs · p95 503 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:15 UTC 2026
+BoltTerm 0.2.1
+8000000 bytes 2806 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11845 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 583 ns · p95 625 ns · p99 708 ns
+8 panes · p50 2292 ns · p95 2417 ns · p99 2500 ns
+24 panes · p50 6000 ns · p95 6166 ns · p99 6417 ns
+48 panes · p50 11958 ns · p95 12209 ns · p99 12792 ns
+30 rows 1.0 step p50 23125 ns p95 24833 ns p99 26959 ns total 597
+30 rows 0.25 step p50 666 ns p95 21667 ns p99 23666 ns total 147
+30 rows 3.0 step p50 57458 ns p95 61500 ns p99 65292 ns total 1797
+75 rows 1.0 step p50 31791 ns p95 34084 ns p99 36375 ns total 597
+75 rows 0.25 step p50 834 ns p95 30833 ns p99 32833 ns total 147
+75 rows 3.0 step p50 67520 ns p95 71500 ns p99 77292 ns total 1797
+typing · p50 12 µs · p95 12 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 676 µs · p95 709 µs · p99 738 µs · allocs 0 copies 0 rows 3000
+logs · p50 1386 µs · p95 1466 µs · p99 1480 µs · allocs 0 copies 0 rows 3000
+dense · p50 1426 µs · p95 1463 µs · p99 1601 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 123 µs · oldest 191 µs · copy 960720 bytes 108 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 128 µs · oldest 199 µs · copy 960720 bytes 113 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1414 µs · oldest 2112 µs · copy 1000840 bytes 2134 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2965 µs · oldest 3458 µs · copy 1000845 bytes 2140 µs · miss allocations 8
+latin · 10030 rows · median of 11 · missing 3523 µs · oldest 3521 µs · copy 960725 bytes 310 µs · miss allocations 8
+128 bytes · p50 13 µs · p95 19 µs · p99 22 µs
+768 bytes · p50 27 µs · p95 29 µs · p99 52 µs
+4096 bytes · p50 91 µs · p95 107 µs · p99 122 µs
+12288 bytes · p50 192 µs · p95 235 µs · p99 240 µs
+24576 bytes · p50 1814 µs · p95 2041 µs · p99 2063 µs
+65536 bytes · p50 3406 µs · p95 3460 µs · p99 3468 µs
+124 to 112 columns · median 274 µs · max 403 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1184 µs · max 1273 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 429 µs · p95 485 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:17 UTC 2026
+BoltTerm 0.2.1
+8000000 bytes 2826 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 12084 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 583 ns · p95 625 ns · p99 708 ns
+8 panes · p50 2250 ns · p95 2291 ns · p99 2334 ns
+24 panes · p50 6000 ns · p95 6209 ns · p99 6459 ns
+48 panes · p50 11750 ns · p95 11875 ns · p99 12458 ns
+30 rows 1.0 step p50 23166 ns p95 25209 ns p99 27625 ns total 597
+30 rows 0.25 step p50 625 ns p95 21792 ns p99 23541 ns total 147
+30 rows 3.0 step p50 57167 ns p95 60792 ns p99 62500 ns total 1797
+75 rows 1.0 step p50 31750 ns p95 35250 ns p99 43375 ns total 597
+75 rows 0.25 step p50 834 ns p95 30667 ns p99 32709 ns total 147
+75 rows 3.0 step p50 66916 ns p95 70459 ns p99 72583 ns total 1797
+typing · p50 11 µs · p95 14 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 653 µs · p95 690 µs · p99 703 µs · allocs 0 copies 0 rows 3000
+logs · p50 1372 µs · p95 1403 µs · p99 1411 µs · allocs 0 copies 0 rows 3000
+dense · p50 1434 µs · p95 1481 µs · p99 1497 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 122 µs · oldest 190 µs · copy 960720 bytes 108 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 129 µs · oldest 198 µs · copy 960720 bytes 113 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1460 µs · oldest 2118 µs · copy 1000840 bytes 2138 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2900 µs · oldest 3391 µs · copy 1000845 bytes 2138 µs · miss allocations 8
+latin · 10030 rows · median of 11 · missing 3580 µs · oldest 3582 µs · copy 960725 bytes 317 µs · miss allocations 8
+128 bytes · p50 13 µs · p95 18 µs · p99 22 µs
+768 bytes · p50 27 µs · p95 29 µs · p99 30 µs
+4096 bytes · p50 91 µs · p95 93 µs · p99 107 µs
+12288 bytes · p50 190 µs · p95 227 µs · p99 271 µs
+24576 bytes · p50 1816 µs · p95 2042 µs · p99 2058 µs
+65536 bytes · p50 3423 µs · p95 3814 µs · p99 3908 µs
+124 to 112 columns · median 275 µs · max 401 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1183 µs · max 1345 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 414 µs · p95 498 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+trial Sat Dec 26 06:28:20 UTC 2026
+BoltTerm 0.2.2
+8000000 bytes 2620 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11743 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+1 pane · p50 583 ns · p95 625 ns · p99 667 ns
+8 panes · p50 917 ns · p95 959 ns · p99 1041 ns
+24 panes · p50 958 ns · p95 1000 ns · p99 1042 ns
+48 panes · p50 1000 ns · p95 1042 ns · p99 1166 ns
+30 rows 1.0 step p50 14750 ns p95 17375 ns p99 21083 ns total 597
+30 rows 0.25 step p50 625 ns p95 15167 ns p99 17042 ns total 147
+30 rows 3.0 step p50 44375 ns p95 49292 ns p99 52125 ns total 1797
+75 rows 1.0 step p50 16000 ns p95 20416 ns p99 31209 ns total 597
+75 rows 0.25 step p50 875 ns p95 15875 ns p99 17833 ns total 147
+75 rows 3.0 step p50 45604 ns p95 56167 ns p99 61542 ns total 1797
+typing · p50 8 µs · p95 9 µs · p99 11 µs · allocs 0 copies 0 rows 100
+counters · p50 452 µs · p95 480 µs · p99 499 µs · allocs 0 copies 0 rows 3000
+logs · p50 1367 µs · p95 1403 µs · p99 1440 µs · allocs 0 copies 0 rows 3000
+dense · p50 1440 µs · p95 1509 µs · p99 1529 µs · allocs 0 copies 0 rows 3000
+ascii · 10030 rows · median of 11 · missing 111 µs · oldest 182 µs · copy 960720 bytes 106 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 116 µs · oldest 189 µs · copy 960720 bytes 110 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1503 µs · oldest 2235 µs · copy 1000840 bytes 1326 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 1258 µs · oldest 1857 µs · copy 1000845 bytes 1287 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 36 µs · oldest 36 µs · copy 960725 bytes 311 µs · miss allocations 0
+128 bytes · p50 13 µs · p95 18 µs · p99 19 µs
+768 bytes · p50 27 µs · p95 29 µs · p99 30 µs
+4096 bytes · p50 91 µs · p95 104 µs · p99 122 µs
+12288 bytes · p50 191 µs · p95 235 µs · p99 259 µs
+24576 bytes · p50 388 µs · p95 454 µs · p99 470 µs
+65536 bytes · p50 957 µs · p95 1043 µs · p99 1074 µs
+124 to 112 columns · median 219 µs · max 220 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1210 µs · max 1292 µs · allocations 20064 · bytes 3937616
+Sub-cell resize kept the layer tree and reused all rows
+Synthetic key to frame submission (32 samples) · median 418 µs · p95 523 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.

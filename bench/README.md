@@ -1,6 +1,6 @@
 # Measuring BoltTerm
 
-[0.2.1 measurements](patch-021.md) · [0.2.0 results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
+[0.2.2 measurements](patch-022.md) · [0.2.1 measurements](patch-021.md) · [0.2.0 results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
 
 Historical measurements are kept separately for the [locked session](locked-results.md) and [earlier release](earlier-results.md).
 
@@ -41,7 +41,11 @@ build/boltterm --frame-bench
 build/boltterm --resize-bench
 build/boltterm --burst-bench
 build/boltterm --search-bench
+build/boltterm --scroll-bench
+build/boltterm --session-bench
 make desktop
 ```
+
+The scroll test moves a 120-column viewport in both directions and records 600 updates per step size after warmup. It measures offscreen layer work, excluding display presentation. The session test exercises the desktop dispatcher with one readable socket and up to 47 idle sockets. It records 1,000 dispatches per configuration after 100 warmups. The burst test uses a real zsh PTY, including the background reader for large replies. The search test includes mixed-script queries and copy timings for 10,030 rows.
 
 The shell probe measures from PTY setup to a precmd hook. This omits window creation and work done by later prompt callbacks. The decoder benchmark has no PTY, window or renderer. Neither metric belongs in the terminal comparison. The desktop test sends synthetic input to its own AppKit handler and times through ZLE echo, grid decoding and Core Animation submission in a temporary home. It exercises a test event pump and may run with an off-screen window.

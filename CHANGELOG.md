@@ -6,6 +6,9 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ### Changed
 
+- Large redraws from terminal programs finish sooner. In sessions with three or more tabs, BoltTerm checks which panes have output ready before reading them.
+- Scrolling moves the viewport as a group and redraws the rows that enter it. Blank rows share a background, and small edits can update just the affected cells.
+- Faster mixed-script search and copy in scrollback. The decoder scans longer runs of plain text at once.
 - Small screen updates from terminal programs return to the event loop sooner. A finished reply no longer waits for an extra millisecond of output.
 - Window and split resizing keep compact scrollback rows where possible. Sub-cell drags reuse existing text layers.
 - Faster ASCII and color parsing and a more compact Retina glyph cache reduce work during sustained redraws.
@@ -13,6 +16,7 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ### Added
 
+- `boltterm --session-bench` and `boltterm --scroll-bench` measure pane dispatch and scrolling. The [0.2.2 results](bench/patch-022.md) also cover larger PTY replies, mixed-script history and a locked-screen comparison with Ghostty.
 - `boltterm --burst-bench` and `boltterm --resize-bench` measure short PTY exchanges and full-history resizing. See the [patch measurements](bench/patch-021.md).
 
 ## [0.2.0] - 2026-12-26
