@@ -1,0 +1,168 @@
+version old
+BoltTerm 0.1.0
+8000000 bytes 5135 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 16752 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 992 µs · oldest 917 µs · copy 960720 bytes 461 µs · miss allocations 30093
+styled · 10030 rows · median of 11 · missing 3753 µs · oldest 3731 µs · copy 960720 bytes 3174 µs · miss allocations 20062
+unicode · 10030 rows · median of 11 · missing 4246 µs · oldest 4556 µs · copy 1000840 bytes 3051 µs · miss allocations 29962
+typing · p50 60 µs · p95 67 µs · p99 78 µs · allocs 500 copies 0 rows 100
+counters · p50 1678 µs · p95 1982 µs · p99 2212 µs · allocs 3400 copies 0 rows 3000
+logs · p50 2590 µs · p95 2826 µs · p99 2840 µs · allocs 3400 copies 0 rows 3000
+dense · p50 2432 µs · p95 2663 µs · p99 2677 µs · allocs 3400 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 952 µs · p95 1414 µs
+Tab completion passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version new
+BoltTerm 0.2.0
+8000000 bytes 3554 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 13945 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 118 µs · oldest 189 µs · copy 960720 bytes 115 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 124 µs · oldest 195 µs · copy 960720 bytes 117 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1566 µs · oldest 2121 µs · copy 1000840 bytes 2165 µs · miss allocations 1
+typing · p50 12 µs · p95 12 µs · p99 14 µs · allocs 0 copies 0 rows 100
+counters · p50 675 µs · p95 892 µs · p99 1023 µs · allocs 0 copies 0 rows 3000
+logs · p50 1478 µs · p95 1808 µs · p99 1852 µs · allocs 0 copies 0 rows 3000
+dense · p50 1588 µs · p95 1879 µs · p99 1916 µs · allocs 0 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 344 µs · p95 458 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version new
+BoltTerm 0.2.0
+8000000 bytes 3882 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 15100 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 123 µs · oldest 199 µs · copy 960720 bytes 121 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 126 µs · oldest 199 µs · copy 960720 bytes 119 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1496 µs · oldest 2144 µs · copy 1000840 bytes 2173 µs · miss allocations 1
+typing · p50 12 µs · p95 13 µs · p99 19 µs · allocs 0 copies 0 rows 100
+counters · p50 680 µs · p95 825 µs · p99 1021 µs · allocs 0 copies 0 rows 3000
+logs · p50 1511 µs · p95 1803 µs · p99 1880 µs · allocs 0 copies 0 rows 3000
+dense · p50 1577 µs · p95 1885 µs · p99 1901 µs · allocs 0 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 348 µs · p95 440 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version old
+BoltTerm 0.1.0
+8000000 bytes 5682 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 18289 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 969 µs · oldest 882 µs · copy 960720 bytes 471 µs · miss allocations 30093
+styled · 10030 rows · median of 11 · missing 3661 µs · oldest 3597 µs · copy 960720 bytes 3164 µs · miss allocations 20062
+unicode · 10030 rows · median of 11 · missing 4265 µs · oldest 4418 µs · copy 1000840 bytes 3044 µs · miss allocations 29962
+typing · p50 59 µs · p95 72 µs · p99 87 µs · allocs 500 copies 0 rows 100
+counters · p50 1672 µs · p95 1977 µs · p99 1993 µs · allocs 3400 copies 0 rows 3000
+logs · p50 2581 µs · p95 2818 µs · p99 2847 µs · allocs 3400 copies 0 rows 3000
+dense · p50 2430 µs · p95 2654 µs · p99 2672 µs · allocs 3400 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 986 µs · p95 1394 µs
+Tab completion passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version old
+BoltTerm 0.1.0
+8000000 bytes 4887 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 16683 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 956 µs · oldest 890 µs · copy 960720 bytes 467 µs · miss allocations 30093
+styled · 10030 rows · median of 11 · missing 3659 µs · oldest 3587 µs · copy 960720 bytes 3174 µs · miss allocations 20062
+unicode · 10030 rows · median of 11 · missing 4118 µs · oldest 4461 µs · copy 1000840 bytes 3055 µs · miss allocations 29962
+typing · p50 59 µs · p95 63 µs · p99 74 µs · allocs 500 copies 0 rows 100
+counters · p50 1665 µs · p95 1961 µs · p99 1973 µs · allocs 3400 copies 0 rows 3000
+logs · p50 2585 µs · p95 2842 µs · p99 3008 µs · allocs 3400 copies 0 rows 3000
+dense · p50 2428 µs · p95 2642 µs · p99 2659 µs · allocs 3400 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 966 µs · p95 1228 µs
+Tab completion passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version new
+BoltTerm 0.2.0
+8000000 bytes 3296 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 14137 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 118 µs · oldest 189 µs · copy 960720 bytes 114 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 123 µs · oldest 195 µs · copy 960720 bytes 117 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1486 µs · oldest 2131 µs · copy 1000840 bytes 2163 µs · miss allocations 1
+typing · p50 12 µs · p95 12 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 673 µs · p95 843 µs · p99 978 µs · allocs 0 copies 0 rows 3000
+logs · p50 1566 µs · p95 1876 µs · p99 2098 µs · allocs 0 copies 0 rows 3000
+dense · p50 1665 µs · p95 1944 µs · p99 1980 µs · allocs 0 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 370 µs · p95 454 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version new
+BoltTerm 0.2.0
+8000000 bytes 3909 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 15045 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 124 µs · oldest 199 µs · copy 960720 bytes 120 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 123 µs · oldest 196 µs · copy 960720 bytes 119 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1538 µs · oldest 2130 µs · copy 1000840 bytes 2173 µs · miss allocations 1
+typing · p50 12 µs · p95 12 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 677 µs · p95 838 µs · p99 1127 µs · allocs 0 copies 0 rows 3000
+logs · p50 1462 µs · p95 1780 µs · p99 1812 µs · allocs 0 copies 0 rows 3000
+dense · p50 1487 µs · p95 1829 µs · p99 1853 µs · allocs 0 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 352 µs · p95 423 µs
+Tab completion and last output boundaries passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Pane zoom, focus and restore passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Tab picker and settings persistence passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
+version old
+BoltTerm 0.1.0
+8000000 bytes 5774 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 18466 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+ascii · 10030 rows · median of 11 · missing 973 µs · oldest 903 µs · copy 960720 bytes 468 µs · miss allocations 30093
+styled · 10030 rows · median of 11 · missing 3668 µs · oldest 3613 µs · copy 960720 bytes 3174 µs · miss allocations 20062
+unicode · 10030 rows · median of 11 · missing 4186 µs · oldest 4545 µs · copy 1000840 bytes 3147 µs · miss allocations 29962
+typing · p50 59 µs · p95 65 µs · p99 76 µs · allocs 500 copies 0 rows 100
+counters · p50 1670 µs · p95 1986 µs · p99 2039 µs · allocs 3400 copies 0 rows 3000
+logs · p50 2591 µs · p95 2831 µs · p99 2851 µs · allocs 3400 copies 0 rows 3000
+dense · p50 2426 µs · p95 2663 µs · p99 2723 µs · allocs 3400 copies 0 rows 3000
+Synthetic key to frame submission (32 samples) · median 948 µs · p95 1251 µs
+Tab completion passed
+Right arrow suggestion passed
+zoxide jump and split cwd passed
+Idle cancellation, alternating focus and simultaneous output passed
+Tabs, search and palette passed
+Window and split resize passed
+Vim alternate screen, save and restore passed
+Persistent history passed.
