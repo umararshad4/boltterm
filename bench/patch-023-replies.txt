@@ -1,0 +1,84 @@
+BoltTerm 0.2.2
+128 bytes · p50 14 µs · p95 24 µs · p99 31 µs
+768 bytes · p50 29 µs · p95 34 µs · p99 40 µs
+4096 bytes · p50 92 µs · p95 126 µs · p99 142 µs
+12288 bytes · p50 193 µs · p95 277 µs · p99 289 µs
+24576 bytes · p50 425 µs · p95 588 µs · p99 627 µs
+65536 bytes · p50 961 µs · p95 1078 µs · p99 1144 µs
+BoltTerm 0.2.3
+128 bytes · p50 13 µs · p95 18 µs · p99 18 µs
+768 bytes · p50 27 µs · p95 35 µs · p99 44 µs
+4096 bytes · p50 92 µs · p95 108 µs · p99 115 µs
+12288 bytes · p50 190 µs · p95 239 µs · p99 279 µs
+24576 bytes · p50 422 µs · p95 484 µs · p99 543 µs
+65536 bytes · p50 999 µs · p95 1131 µs · p99 1262 µs
+BoltTerm 0.2.3
+128 bytes · p50 14 µs · p95 20 µs · p99 23 µs
+768 bytes · p50 27 µs · p95 46 µs · p99 69 µs
+4096 bytes · p50 92 µs · p95 122 µs · p99 125 µs
+12288 bytes · p50 190 µs · p95 245 µs · p99 282 µs
+24576 bytes · p50 424 µs · p95 470 µs · p99 496 µs
+65536 bytes · p50 972 µs · p95 1118 µs · p99 1161 µs
+BoltTerm 0.2.2
+128 bytes · p50 13 µs · p95 20 µs · p99 26 µs
+768 bytes · p50 25 µs · p95 35 µs · p99 49 µs
+4096 bytes · p50 92 µs · p95 118 µs · p99 139 µs
+12288 bytes · p50 190 µs · p95 252 µs · p99 303 µs
+24576 bytes · p50 413 µs · p95 461 µs · p99 473 µs
+65536 bytes · p50 953 µs · p95 1131 µs · p99 1147 µs
+BoltTerm 0.2.2
+128 bytes · p50 13 µs · p95 19 µs · p99 23 µs
+768 bytes · p50 27 µs · p95 32 µs · p99 37 µs
+4096 bytes · p50 92 µs · p95 109 µs · p99 117 µs
+12288 bytes · p50 191 µs · p95 272 µs · p99 296 µs
+24576 bytes · p50 415 µs · p95 457 µs · p99 500 µs
+65536 bytes · p50 951 µs · p95 1086 µs · p99 1180 µs
+BoltTerm 0.2.3
+128 bytes · p50 13 µs · p95 17 µs · p99 20 µs
+768 bytes · p50 27 µs · p95 34 µs · p99 39 µs
+4096 bytes · p50 92 µs · p95 119 µs · p99 128 µs
+12288 bytes · p50 195 µs · p95 283 µs · p99 321 µs
+24576 bytes · p50 418 µs · p95 477 µs · p99 501 µs
+65536 bytes · p50 963 µs · p95 1124 µs · p99 1179 µs
+BoltTerm 0.2.3
+128 bytes · p50 13 µs · p95 18 µs · p99 23 µs
+768 bytes · p50 27 µs · p95 32 µs · p99 38 µs
+4096 bytes · p50 91 µs · p95 116 µs · p99 127 µs
+12288 bytes · p50 192 µs · p95 247 µs · p99 296 µs
+24576 bytes · p50 419 µs · p95 462 µs · p99 495 µs
+65536 bytes · p50 977 µs · p95 1081 µs · p99 1133 µs
+BoltTerm 0.2.2
+128 bytes · p50 14 µs · p95 19 µs · p99 28 µs
+768 bytes · p50 27 µs · p95 33 µs · p99 38 µs
+4096 bytes · p50 91 µs · p95 115 µs · p99 120 µs
+12288 bytes · p50 190 µs · p95 241 µs · p99 304 µs
+24576 bytes · p50 417 µs · p95 472 µs · p99 578 µs
+65536 bytes · p50 949 µs · p95 1136 µs · p99 1158 µs
+BoltTerm 0.2.2
+128 bytes · p50 13 µs · p95 22 µs · p99 24 µs
+768 bytes · p50 27 µs · p95 34 µs · p99 41 µs
+4096 bytes · p50 92 µs · p95 117 µs · p99 131 µs
+12288 bytes · p50 191 µs · p95 251 µs · p99 291 µs
+24576 bytes · p50 399 µs · p95 483 µs · p99 519 µs
+65536 bytes · p50 962 µs · p95 1113 µs · p99 1158 µs
+BoltTerm 0.2.3
+128 bytes · p50 13 µs · p95 18 µs · p99 24 µs
+768 bytes · p50 27 µs · p95 43 µs · p99 57 µs
+4096 bytes · p50 91 µs · p95 117 µs · p99 154 µs
+12288 bytes · p50 193 µs · p95 259 µs · p99 294 µs
+24576 bytes · p50 427 µs · p95 480 µs · p99 509 µs
+65536 bytes · p50 979 µs · p95 1108 µs · p99 1154 µs
+BoltTerm 0.2.3
+128 bytes · p50 13 µs · p95 18 µs · p99 21 µs
+768 bytes · p50 27 µs · p95 44 µs · p99 53 µs
+4096 bytes · p50 92 µs · p95 113 µs · p99 142 µs
+12288 bytes · p50 190 µs · p95 245 µs · p99 318 µs
+24576 bytes · p50 425 µs · p95 470 µs · p99 523 µs
+65536 bytes · p50 980 µs · p95 1063 µs · p99 1117 µs
+BoltTerm 0.2.2
+128 bytes · p50 13 µs · p95 19 µs · p99 23 µs
+768 bytes · p50 27 µs · p95 33 µs · p99 38 µs
+4096 bytes · p50 91 µs · p95 113 µs · p99 119 µs
+12288 bytes · p50 191 µs · p95 245 µs · p99 282 µs
+24576 bytes · p50 418 µs · p95 463 µs · p99 489 µs
+65536 bytes · p50 950 µs · p95 1057 µs · p99 1143 µs

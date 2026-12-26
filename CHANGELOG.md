@@ -6,6 +6,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ### Changed
 
+- During startup the first pane can process shell output while AppKit creates the window. BoltTerm reuses the first header and footer and installs the menu after the first frame, before handling input.
+- Sustained output uses larger read batches with a time limit for handing data back to the UI. The reader requests interactive priority only for foreground work in a single pane. See the [0.2.3 measurements](bench/patch-023.md).
 - Large redraws from terminal programs finish sooner. In sessions with three or more tabs, BoltTerm checks which panes have output ready before reading them.
 - Scrolling moves the viewport as a group and redraws the rows that enter it. Blank rows share a background, and small edits can update just the affected cells.
 - Faster mixed-script search and copy in scrollback. The decoder scans longer runs of plain text at once.
