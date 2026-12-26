@@ -5,7 +5,6 @@ priv const FOOT:f64=29.0
 priv const PAD:f64=16.0
 priv const MARK:u32=0x345573
 
-@derive(Copy)
 priv struct Paint {
     surface:Canvas,blank:bool=false,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
 }
