@@ -14,6 +14,14 @@ priv struct Size { w:f64,h:f64 }
 priv struct Point { x:f64,y:f64 }
 
 priv extern service Mac {
+    @objc_class("NSCursor") fn cursors() -> Obj
+    @objc("IBeamCursor") fn ibeam(o:Obj) -> Obj
+    @objc("pointingHandCursor") fn hand(o:Obj) -> Obj
+    @objc("arrowCursor") fn arrow(o:Obj) -> Obj
+    @objc("columnResizeCursor") fn resize_columns(o:Obj) -> Obj
+    @objc("rowResizeCursor") fn resize_rows(o:Obj) -> Obj
+    @objc("set") fn set_cursor(o:Obj)
+    @objc("setHiddenUntilMouseMoves:") fn hide_pointer(o:Obj,on:i8)
     @objc_class("NSEvent") fn events() -> Obj
     @objc("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:") fn synthetic(o:Obj,kind:u64,move point:Point,mods:u64,stamp:f64,w:i64,ctx:u64,chars:Obj,plain:Obj,repeat:i8,code:u16) -> Obj
     @objc("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:") fn wake(o:Obj,t:u64,move p:Point,flags:u64,stamp:f64,w:i64,ctx:u64,kind:i16,a:i64,b:i64) -> Obj

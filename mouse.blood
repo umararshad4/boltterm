@@ -65,6 +65,28 @@ priv fn scroll_input(mut p:Pane,delta:f64,precise:bool,m:Metrics,point:Point,ove
     } else { scroll(mut p,n) }
 }
 
+priv fn divider_distance(tab:Tab,x:f64,y:f64) -> f64 {
+    let r=tab.panes[1].rect
+    if tab.stacked { y-r.y+6.0 } else { x-r.x+10.0 }
+}
+priv fn pointer_target(tab:Tab,x:f64,y:f64) -> u64 {
+    if tab.zoomed || tab.panes.len()==1 { return tab.focus }
+    if divider_distance(tab,x,y)>=0.0 { 1 } else { 0 }
+}
+priv fn update_cursor(tab:Tab,x:f64,y:f64,h:f64,hover:i64) needs { Mac } {
+    let cursors=Mac.cursors()
+    if hover!= -1 { Mac.set_cursor(Mac.hand(cursors)); return }
+    if y<TOP || y>=h-FOOT { Mac.set_cursor(Mac.arrow(cursors)); return }
+    if !tab.zoomed && tab.panes.len()==2 {
+        let dist=divider_distance(tab,x,y)
+        if dist>= -5.0 && dist<=5.0 {
+            Mac.set_cursor(if tab.stacked { Mac.resize_rows(cursors) } else { Mac.resize_columns(cursors) })
+            return
+        }
+    }
+    Mac.set_cursor(Mac.ibeam(cursors))
+}
+
 priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
     let point=Mac.location(ev)
     let x=point.x; let y=d.h-point.y
@@ -79,6 +101,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     }
     let hover=if hint<= -20 { hint } else { hit_chrome(d,x,y) }
     if kind==5 {
+        update_cursor(d.tabs[t],x,y,d.h,hover)
         if hover!=d.hover { d.hover=hover; d.chrome=true }
         if y<TOP || y>=d.h-FOOT { return true }
         let focus=d.tabs[t].focus; if d.tabs[t].panes[focus].s.mouse!=1003 { return true }
@@ -121,8 +144,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
     if (y<TOP || y>=d.h-FOOT) && !d.dragging && !d.dividing { return true }
     if d.tabs[t].panes.len()==2 && !d.tabs[t].zoomed {
         let stacked=d.tabs[t].stacked
-        let area=d.tabs[t].panes[1].rect
-        let a=if stacked { y-area.y+6.0 } else { x-area.x+10.0 }
+        let a=divider_distance(d.tabs[t],x,y)
         if kind==1 && a>= -5.0 && a<=5.0 {
             if Mac.clicks(ev)>=2 { d.tabs[t].split=0.5; d.layout=true }
             else { d.dividing=true }
@@ -133,9 +155,10 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
             d.tabs[t].split=std.num.clamp(frac,0.2,0.8); d.layout=true
             return true
         }
-        if kind==1 || kind==22 { refocus(mut d,if a>=0.0 { 1 } else { 0 }) }
+        if kind==1 { refocus(mut d,if a>=0.0 { 1 } else { 0 }) }
     }
-    let k=d.tabs[t].focus
+    // A trackpad gesture may scroll another session without redirecting typing.
+    let k=if kind==22 { pointer_target(d.tabs[t],x,y) } else { d.tabs[t].focus }
     let area=d.tabs[t].panes[k].rect
     let w=d.tabs[t].panes[k].s.g.w; let h=d.tabs[t].panes[k].s.g.h
     let col=within(x-area.x,m.cw,w); let row=within(y-area.y,m.ch,h)
@@ -153,6 +176,11 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         return true
     }
     if kind==1 || (kind==6 && d.dragging) {
+        if kind==6 && !d.tabs[t].panes[k].s.alt && (y<area.y || y>area.y+area.h) {
+            let delta=if y<area.y { 1.0+(area.y-y)/m.ch } else { -1.0-(y-area.y-area.h)/m.ch }
+            scroll(mut d.tabs[t].panes[k],std.num.clamp(delta,-10.0,10.0).to_i64())
+            d.chrome=true
+        }
         let line=hit_line(d.tabs[t].panes[k].s.g,y-area.y,m.ch)
         let pos=line*w+col
         if kind==1 {

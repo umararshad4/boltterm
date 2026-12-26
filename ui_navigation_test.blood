@@ -92,3 +92,16 @@ test "visible tabs stay anchored and numeric filtering picks the exact tab" {
     assert palette_count(d)==palette_ids(d).len()
     assert action_key(28)=="⇧ ⌘ P"
 }
+
+test "the scroll target follows the pointer independently of keyboard focus and respects zoom" {
+    let d=example_tabs(2)
+    let right=d.tabs[1].panes.pop() ?? { assert false; return }
+    d.tabs[0].panes.push(move right)
+    d.tabs[0].panes[1].rect=Rect {x:510.0,y:306.0,w:400.0,h:200.0}
+    assert pointer_target(d.tabs[0],600.0,310.0)==1 && d.tabs[0].focus==0
+    d.tabs[0].stacked=true
+    assert pointer_target(d.tabs[0],600.0,292.0)==0
+    assert pointer_target(d.tabs[0],60.0,310.0)==1
+    d.tabs[0].zoomed=true
+    assert pointer_target(d.tabs[0],600.0,310.0)==0
+}

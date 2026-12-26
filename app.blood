@@ -95,6 +95,7 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
         return true
     }
     let keys=key_bytes(code,flags,to_text(Mac.chars(event)),to_text(Mac.plain(event)),d.tabs[t].panes[k].s.cursor_keys)
+    if !keys.is_empty() { Mac.hide_pointer(Mac.cursors(),1) }
     send_input(mut d.tabs[t].panes[k],keys)
     true
 }
@@ -129,7 +130,11 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
         }
         if kind==5 || kind==22 {
             let p=Mac.location(ev)
-            if kind==5 { palette_point(mut d,p.x,d.h-p.y) }
+            if kind==5 {
+                let hit=palette_row(d,p.x,d.h-p.y,palette_count(d))
+                Mac.set_cursor(if hit.is_some() { Mac.hand(Mac.cursors()) } else { Mac.arrow(Mac.cursors()) })
+                palette_point(mut d,p.x,d.h-p.y)
+            }
             else { palette_scroll(mut d,Mac.dy(ev),Mac.precise(ev)!=0) }
             return false
         }
