@@ -1,12 +1,12 @@
-# BoltTerm 0.2.7
+# BoltTerm 0.2.8
 
 A native macOS terminal for Apple Silicon. The terminal emulator, PTY manager, input handling, renderer, window and benchmark workload are written in [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23). Shell profiles are zsh configuration. The app draws through AppKit, Core Text, Core Graphics and Core Animation. No web view or resident server.
 
 [Download the latest release](https://github.com/umararshad4/boltterm/releases/latest) · [Changelog](CHANGELOG.md)
 
-**0.2.7** reduces memory use in long terminal sessions and speeds up plain-text decoding. It also fixes Copy Last Output after a zsh prompt redraw. The [three-version comparison](bench/patch-027.md) covers rendering, startup and differences between short and sustained cursor queries.
+**Smart cd** learns the folders you visit. Type `cd bolt` or `cd work api` to jump back to a matching directory. The navigation engine is written in Blood and ships inside the app.
 
-[0.2.7 latency and rendering](bench/patch-027.md) · [0.2.6 memory and speed](bench/patch-026.md) · [0.2.5 tail latency](bench/patch-025.md) · [0.2.4 cursor replies](bench/patch-024.md) · [0.2.3 startup and throughput](bench/patch-023.md) · [0.2.2 performance notes](bench/patch-022.md) · [0.2.1 performance notes](bench/patch-021.md) · [0.2.0 comparison with Ghostty, Alacritty and kitty](bench/results.md) · [Reproduce the benchmark](bench/README.md)
+[0.2.8 Smart cd timings](bench/patch-028.md) · [0.2.7 vs Ghostty](bench/ghostty-027/README.md) · [0.2.7 latency and rendering](bench/patch-027.md) · [0.2.6 memory and speed](bench/patch-026.md) · [0.2.5 tail latency](bench/patch-025.md) · [0.2.4 cursor replies](bench/patch-024.md) · [0.2.3 startup and throughput](bench/patch-023.md) · [0.2.2 performance notes](bench/patch-022.md) · [0.2.1 performance notes](bench/patch-021.md) · [0.2.0 comparison with Ghostty, Alacritty and kitty](bench/results.md) · [Reproduce the benchmark](bench/README.md)
 
 In the 0.2.0 comparison with 0.1.0, using a small history, median time from a synthetic keystroke to frame submission fell from 981.5 µs to 391.5 µs. Searching for absent text in 10,030 styled rows fell from 3,688.5 µs to 122 µs. The installed build had the lowest median time on all five workloads on this M1. For 100,000 plain lines BoltTerm took 48.23 ms and Ghostty took 54.29 ms. For 40,000 styled lines they took 11.88 ms and 15.27 ms. Plain output varied enough for the order to change between comparisons.
 
@@ -30,11 +30,22 @@ The default profile is **Fast**. Press ⌘P for actions, ⇧⌘P to filter tabs 
 
 | Profile | Startup behavior |
 |---|---|
-| Fast | Lightweight zsh prompt, history suggestions, Tab completion initialized on first use, and zoxide when installed |
+| Fast | Lightweight zsh prompt, history suggestions, Tab completion initialized on first use, and Smart cd |
 | Personal | Your interactive login zsh, including your own startup files, prompt, aliases and history configuration |
 | Oh My Zsh | Oh My Zsh with the Git plugin, compact prompt and separate BoltTerm history |
 
-Fast and Oh My Zsh share up to 40,000 saved entries in `~/Library/Application Support/BoltTerm/history`. Start a command with a space to omit it from these profiles’ history. All profiles load the user's .zshenv. The app does not overwrite the user's startup files. The local settings, completion dump and zoxide hook cache live in the same application support folder.
+Fast and Oh My Zsh share up to 40,000 saved entries in `~/Library/Application Support/BoltTerm/history`. Start a command with a space to omit it from these profiles’ history. All profiles load the user's .zshenv. The app does not overwrite the user's startup files. The local settings, completion dump and directory history live in the same application support folder.
+
+## Smart cd
+
+Fast, Personal and Oh My Zsh learn from successful changes in BoltTerm's interactive zsh. Visit a project normally first, for example with `cd ~/work/payments-api`. From elsewhere, use `cd payments` or `cd work api` to jump back. Words match in order. An exact folder name ranks ahead of a partial match. Frequency and recency break ties. ASCII matching ignores case, and non-ASCII characters match literally.
+
+- Existing paths, `CDPATH`, `cd` with no arguments, `cd -`, flags, stack references and valid zsh substitutions keep their usual meaning. Use `cd ./name` for an explicit relative path or `builtin cd` for native zsh behavior.
+- `z` is a shortcut for Smart cd. Use `z -l api` to list matches without moving. `zi api` or `cdi api` opens a chooser with fzf if installed, or a numbered menu otherwise.
+- To bring over existing zoxide scores, run `z --import` once. This optional command reads the installed zoxide's list and preserves existing BoltTerm scores. Your own Personal startup files can still run zoxide initialization. BoltTerm replaces its directory hook and navigation commands within these shells only.
+- To keep your existing navigation setup, set `BOLTTERM_SMART_CD=0` before launching BoltTerm. For one shell use `BOLTTERM_SMART_CD=0 boltterm`.
+
+A zsh hook appends visits to `~/Library/Application Support/BoltTerm/directories.tsv` using built-ins. This local history is shared across tabs and panes. It skips paths containing control characters. The bundled Blood executable ranks history on demand and skips missing folders. No background service or filesystem crawl is needed. At 512 KiB the helper compacts the file under a writer lock, keeping up to 2,048 high-ranked entries. To clear this history, close BoltTerm and remove only `directories.tsv`.
 
 ## Keyboard and mouse
 
@@ -43,7 +54,7 @@ Fast and Oh My Zsh share up to 40,000 saved entries in `~/Library/Application Su
 | Complete a word or file | Tab · Shift-Tab to move back in a menu |
 | Accept a suggestion | → at the end of the line or Ctrl-F |
 | Search command history | Ctrl-R |
-| Jump to a frequent directory | `z part-of-name` · `zi` for the interactive chooser |
+| Jump to a frequent directory | `cd part-of-name` · `z work api` · `zi` for the chooser |
 | New tab | ⌘T · ⇧⌘T for Personal · ⌥⌘T for Oh My Zsh |
 | Switch tabs | ⌘1–9 · Ctrl-Tab · ⇧Ctrl-Tab |
 | Find a tab | ⇧⌘P · type a folder or tab number |
@@ -70,7 +81,7 @@ Double-click a word or triple-click a row. Drag to select. Hold Shift to select 
 
 ## Setup and development
 
-Use macOS 15 or later, Xcode Command Line Tools, the macOS SDK and the pinned Blood toolchain. JetBrains Mono Nerd Font is preferred, with Menlo as the fallback. The app uses system zsh. The optional integrations expect zoxide on PATH, fzf for zi and zsh-autosuggestions in the user's zsh plugin directory or Homebrew's share directory. Oh My Zsh is discovered via ZSH, ~/.oh-my-zsh, or ~/.local/share/boltterm/oh-my-zsh. The latter is an isolated installation location. The terminal itself does not download plugins. Use only trusted shell configuration.
+Use macOS 15 or later, Xcode Command Line Tools, the macOS SDK and the pinned Blood toolchain. JetBrains Mono Nerd Font is preferred, with Menlo as the fallback. The app uses system zsh. Smart cd has no zoxide dependency. The optional integrations use fzf for the chooser and zsh-autosuggestions in the user's zsh plugin directory or Homebrew's share directory. Oh My Zsh is discovered via ZSH, ~/.oh-my-zsh, or ~/.local/share/boltterm/oh-my-zsh. The latter is an isolated installation location. The terminal itself does not download plugins. Use only trusted shell configuration.
 
 ```sh
 make check test
@@ -84,7 +95,7 @@ The terminal reads the focused PTY on an interruptible Blood task while AppKit w
 
 Use `/usr/bin/time -l build/boltterm --memory-bench mixed` to measure peak process memory with four full scrollback histories. Compare `--memory-bench full` with `--memory-bench varied` to measure repeated and distinct rows at the same size. Use `build/boltterm --scroll-bench` to measure scrolling and `build/boltterm --session-bench` for pane dispatch. Run `build/boltterm --resize-bench` to time full-history reflow and `build/boltterm --burst-bench` for short PTY exchanges. Use `build/boltterm --frame-bench` for the redraw and allocation checks and `build/boltterm --search-bench` for scrollback search and copy. The [benchmark notes](bench/README.md) explain each timer.
 
-The desktop test requires zoxide and zsh-autosuggestions. It opens real PTYs with a temporary home, tests completion, suggestion acceptance, navigation and history, creates splits and tabs, searches the screen and edits a fixture in Vim. Packaging runs this again on the extracted ZIP. Installation is scoped to ~/Applications and ~/.local/bin. It does not change the system default terminal.
+Run `make navigation` to exercise Smart cd with an isolated home and four shells sharing directory history. The desktop test requires zsh-autosuggestions. It opens real PTYs with a temporary home, tests completion, suggestion acceptance, navigation and history, creates splits and tabs, searches the screen and edits a fixture in Vim. Packaging runs this again on the extracted ZIP. Installation is scoped to ~/Applications and ~/.local/bin. It does not change the system default terminal.
 
 The local package is ad-hoc signed. Apple notarization and a Developer ID signature are separate distribution steps. Respect macOS security controls when moving the app to another machine.
 

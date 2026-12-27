@@ -4,6 +4,13 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-27
+
+### Added
+
+- Smart cd is on by default in BoltTerm's interactive shells. `cd` and `z` can find previously visited directories by name or ordered keywords. `zi` and `cdi` open a chooser, and `z --import` can bring over existing zoxide scores.
+- The bundled Blood helper shares a bounded directory history across panes. Normal path changes use shell built-ins. Set `BOLTTERM_SMART_CD=0` to keep your current shell navigation.
+
 ## [0.2.7] - 2026-12-27
 
 ### Changed
@@ -71,7 +78,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.8...HEAD
+[0.2.8]: https://github.com/umararshad4/boltterm/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/umararshad4/boltterm/compare/v0.2.0...v0.2.7
 [0.2.0]: https://github.com/umararshad4/boltterm/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/umararshad4/boltterm/releases/tag/v0.1.0
