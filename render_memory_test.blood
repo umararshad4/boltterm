@@ -1,0 +1,52 @@
+namespace boltterm
+
+test "row backing follows visible ink, selections and cursor, with a pixel-exact paper tail" {
+    provide { RasterCheck,Mac,Draw } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let parent=Mac.make(Mac.layers())
+        defer Mac.release(parent)
+        for scale in [1.0f64,2.0] {
+            let m=metrics(14.0,scale)
+            defer release_metrics(m)
+            let s=screen(160,8,20)
+            let view=surface()
+            defer clear_surface(mut view)
+            transaction()
+            layout(mut view,parent,m,scale,300.0,0.0,160,8)
+            for row in view.rows { assert row.surface.context==0 }
+            let rect=Rect {x:0.0,y:0.0,w:160.0*m.cw,h:m.ch}
+            let full=canvas(parent,rect,scale)
+            defer dispose(full)
+            let paper=canvas(parent,rect,scale)
+            defer dispose(paper)
+            box(paper,0.0,0.0,rect.w,rect.h,PAPER)
+            let shapes:[Shaped;256]=[Shaped {};256]
+            defer clear_shaped(mut shapes)
+            let bytes=Draw.width(full.context)*4
+            for seq in ["\x1b[?25l\x1b[3mshort fj\x1b[0m","\x1b[1;30Hd","\x1b[1;155H\x1b[?25h","\x1b[?25l\r\x1b[K","select","\x1b[44m\x1b[2K\x1b[0m","\x1b[2K\r界→","e\u{301}","\r\x1b[2Klast"] {
+                let selected=seq=="select"
+                if !selected { feed(mut s,seq) }
+                let sel=if selected { Selection {anchor:137,end:159} } else { Selection {} }
+                render(mut view,s,m,1,sel,true)
+                let row=view.rows[0]
+                let ctx=row.surface.context
+                let caret=if s.cursor { s.g.x } else { 160u64 }
+                paint_span(mut shapes,full,m,s.g.lines[0],s.suffixes,160,sel.anchor,sel.end,caret,s.shape,0,160)
+                let ink=if ctx!=0 { Draw.width(ctx)*4 } else { 0u64 }
+                assert ink<=bytes
+                if seq=="\x1b[?25l\r\x1b[K" { assert row.blank && ctx==0 }
+                if seq=="\r\x1b[2Klast" { assert ink>0 && ink<=bytes/4 }
+                if selected || s.cursor || s.g.lines[0].mixed { assert ink==bytes }
+                if ctx!=0 { assert RasterCheck.frame(row.surface.layer).w*scale==Draw.width(ctx).to_f64() }
+                for y in 0..Draw.height(full.context) {
+                    let src=Draw.pixels(full.context)+y*Draw.stride(full.context)
+                    if ink>0 { assert Draw.compare_pixels(src,Draw.pixels(ctx)+y*Draw.stride(ctx),ink)==0 }
+                    if ink<bytes { assert Draw.compare_pixels(src+ink,Draw.pixels(paper.context)+y*Draw.stride(paper.context)+ink,bytes-ink)==0 }
+                }
+                for y in 1..8u64 { assert view.rows[y].surface.context==0 }
+            }
+            finish_frame()
+        }
+    }
+}
