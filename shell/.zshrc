@@ -39,7 +39,7 @@ function _boltterm_complete {
   else
     compinit -i -d "$BOLTTERM_STATE/completion-$ZSH_VERSION"
   fi
-  if (( $+functions[__zoxide_z_complete] )); then compdef __zoxide_z_complete z; fi
+  if (( $+functions[_boltterm_cd] )); then compdef _cd cd z; fi
 }
 if [[ $BOLTTERM_PROFILE == fast ]]; then
   # Pay for the completion registry on first Tab. ZLE keeps editing while
@@ -59,25 +59,9 @@ if [[ $BOLTTERM_PROFILE != personal ]]; then
   zstyle ':completion:*' matcher-list '' 'm:{a-zA-Z}={A-Za-z}'
   zmodload -i zsh/complist
 fi
-# Prime only zoxide, avoiding a full PATH hash on the first commands lookup.
-if [[ $BOLTTERM_PROFILE == fast ]] && (( ! $+functions[z] && ! $+aliases[z] )); then
-  builtin hash zoxide 2>/dev/null || :
-fi
-# Respect an existing zoxide --cmd cd setup, without a second chpwd hook.
-if (( ! $+functions[z] && ! $+aliases[z] && $+commands[zoxide] )); then
-  if (( $+functions[__zoxide_z] )); then
-    function z { __zoxide_z "$@" }
-    function zi { __zoxide_zi "$@" }
-    if (( $+functions[__zoxide_z_complete] )); then compdef __zoxide_z_complete z; fi
-  else
-    # zoxide emits a static hook. Cache only inside the private app state.
-    _bt_hook=$BOLTTERM_STATE/zoxide.zsh
-    if [[ ! -s $_bt_hook || $commands[zoxide] -nt $_bt_hook ]]; then
-      ( umask 077; command zoxide init zsh --cmd z >| "$_bt_hook.$$" && /bin/mv -f "$_bt_hook.$$" "$_bt_hook" )
-    fi
-    if [[ -s $_bt_hook ]]; then source "$_bt_hook"; else eval "$(command zoxide init zsh --cmd z)"; fi
-    unset _bt_hook
-  fi
+# A matching helper lives inside the signed app or the local build directory.
+if [[ ${BOLTTERM_SMART_CD:-1} != 0 && -r $_bt_dir/navigation.zsh ]]; then
+  source "$_bt_dir/navigation.zsh"
 fi
 if (( ! $+functions[_zsh_autosuggest_start] )); then
   ZSH_AUTOSUGGEST_STRATEGY=(history)

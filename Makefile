@@ -1,13 +1,19 @@
 export BLOOD_TOOLCHAIN := 0.0.23
 BLOOD ?= blood
-.PHONY: all check test
-all:
-	@mkdir -p build
+.PHONY: all check test jump navigation
+all: jump
 	$(BLOOD) build --release --opt 3 -o build/boltterm
+jump:
+	@mkdir -p build
+	cd jump && $(BLOOD) build --release --opt 3 -o ../build/bolt-jump
+navigation: jump
+	/bin/zsh -f tests/navigation.zsh
 check:
+	cd jump && $(BLOOD) check && $(BLOOD) lint
 	$(BLOOD) check
 	$(BLOOD) lint
-test:
+test: navigation
+	cd jump && $(BLOOD) test --release
 	$(BLOOD) test --release
 .PHONY: desktop package
 desktop: all
