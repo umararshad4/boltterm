@@ -75,26 +75,27 @@ priv fn stream_input(ch:std.sync.Channel<Pane>,pipe:std.sync.Channel<Packet>,spa
     .Some(move p)
 }
 
-// The UI owns the snapshot. Only this reader touches the live pane until
-// it hands it back. At an empty read, allow one short wait for the peer.
-priv fn serve_replies(mut p:Pane,painted:std.sync.Atomic<u64>,now:u64) needs { Intake } {
+// During frame submission, the UI owns a snapshot and signals completion
+// with stop. The idle reader also has a deadline and never enters
+// the blocking poll. Only this task touches the live grid until the join.
+priv fn serve_replies(mut p:Pane,stop:std.sync.Atomic<u64>,now:u64,deadline:u64) needs { Intake } {
     let buf:[u8;4096]=[0;4096]
-    while painted.load(.Acquire)==0 {
+    while stop.load(.Acquire)==0 && (deadline==0 || Intake.time(8)<deadline) {
         let n=Intake.read(p.shell.fd,mut buf,4096)
         if n<0 {
             // Allow the peer to run between nonblocking reads. Bound the
             // entire retry window and stop as soon as the UI is ready.
-            let limit=Intake.time(8)+50000
-            while n<0 && painted.load(.Acquire)==0 && Intake.time(8)<limit {
-                let pause=Intake.time(8)+850
+            let limit=if deadline==0 { Intake.time(8)+50000 } else { std.num.min(deadline,Intake.time(8)+30000) }
+            while n<0 && stop.load(.Acquire)==0 && Intake.time(8)<limit {
+                let pause=Intake.time(8)+500
                 while Intake.time(8)<pause {}
                 n=Intake.read(p.shell.fd,mut buf,4096)
             }
         }
         if n<0 {
-            if painted.load(.Acquire)!=0 { break }
+            if deadline!=0 || stop.load(.Acquire)!=0 { break }
             let watch=[Watch {fd:p.shell.fd}]
-            if Intake.wait(mut watch,1,1)<=0 || watch[0].returned!=1 || painted.load(.Acquire)!=0 { break }
+            if Intake.wait(mut watch,1,1)<=0 || watch[0].returned!=1 || stop.load(.Acquire)!=0 { break }
             n=Intake.read(p.shell.fd,mut buf,4096)
         }
         if n<=0 { break }
@@ -111,7 +112,7 @@ priv fn serve_replies(mut p:Pane,painted:std.sync.Atomic<u64>,now:u64) needs { I
 
 priv fn reply_input(ch:std.sync.Channel<Pane>,painted:std.sync.Atomic<u64>,now:u64) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
-    if Intake.on_main()==0 { serve_replies(mut p,painted,now) }
+    if Intake.on_main()==0 { serve_replies(mut p,painted,now,0) }
     .Some(move p)
 }
 
@@ -269,16 +270,16 @@ test "the frame reader uses the live grid, preserves split sequences and stops o
         let text="6nZ\x1b[6n"
         assert Intake.write(data[1],text,text.len())==text.len().to_i64()
         let painted=std.sync.Atomic.new(1u64)
-        serve_replies(mut p,painted,2)
+        serve_replies(mut p,painted,2,0)
         assert !p.dirty && p.s.g.x==41
         painted.store(0,.Release)
-        serve_replies(mut p,painted,2)
+        serve_replies(mut p,painted,2,0)
         let reply:[u8;40]=[0;40]
         let count=Intake.read(data[1],mut reply,40)
         assert count>0 && std.text.from_utf8_slice(reply[0..count.to_u64()])?=="\x1b[?9;42R\x1b[9;43R"
         assert p.s.g.x==42 && prior.g.x==41 && p.dirty && p.s.answer.is_empty()
         assert Intake.write(data[1],"end\x07",4)==4
-        serve_replies(mut p,painted,3)
+        serve_replies(mut p,painted,3,0)
         assert p.s.bell && p.s.g.x==45 && !p.answering
         assert Intake.read(data[1],mut reply,40)<0
     }
@@ -297,7 +298,7 @@ test "frame reply backpressure returns the unwritten bytes" {
             if Intake.write(pair[0],buf,8192)<0 { blocked=true; break }
         }
         assert blocked && Intake.write(pair[1],"\x1b[6n",4)==4
-        serve_replies(mut p,std.sync.Atomic.new(0u64),1)
+        serve_replies(mut p,std.sync.Atomic.new(0u64),1,0)
         assert p.s.answer.to_str()?=="\x1b[1;1R" && p.batch==4 && !p.answering
     }
 }

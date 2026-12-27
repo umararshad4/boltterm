@@ -33,13 +33,15 @@ priv fn close_bridge(b:Bridge) needs { Pty } {
 
 // The focused pane is exclusively owned by this task until the join.
 // AppKit never leaves the main thread. All I/O is nonblocking after poll.
-priv fn receive_task(ch:std.sync.Channel<Pane>,signal:i32,launch:bool) -> Option<Pane> needs { Intake } {
+priv fn receive_task(ch:std.sync.Channel<Pane>,signal:i32,launch:bool,stop:std.sync.Atomic<u64>) -> Option<Pane> needs { Intake } {
     let p=ch.recv() ?? return .None
+    let token=Intake.boost(Intake.thread(),QOS_USER_INTERACTIVE,0)
+    defer { if token!=0 { let _=Intake.drop_boost(token) } }
     let watch=[Watch {fd:p.shell.fd},Watch {fd:signal}]
     p.batch=0
     // At launch the PTY and its grid exist before the native window.
     // Drain the opening burst while AppKit runs, bounding work even if
-    // the task pool runs this inline. The idle path wakes on one read.
+    // the task pool runs this inline. Ordinary output wakes the UI after one read.
     let buf:[u8;8192]=[0;8192]
     let limit=if launch { 4096u64 } else { 8192u64 }
     let deadline=if launch { Intake.time(8)+64000000 } else { 0u64 }
@@ -56,6 +58,13 @@ priv fn receive_task(ch:std.sync.Channel<Pane>,signal:i32,launch:bool) -> Option
             let sent=Intake.write(p.shell.fd,p.s.answer.view_of(),len)
             if sent>0 { p.s.answer.consume(sent.to_u64()) }
             if !p.s.answer.is_empty() { break }
+            if !launch {
+                p.answering=true
+                // Keep the reader while the foreground program is asking
+                // for reports. Return on ordinary text or a short write.
+                let now=Intake.time(8)
+                serve_replies(mut p,stop,now,now+1250000)
+            }
         }
         if !launch || p.batch>=1048576 || Intake.time(8)>=deadline { break }
         if timeout!=0 { timeout=2 }
@@ -88,7 +97,7 @@ priv fn startup_window(mut d:Desk,ch:std.sync.Channel<Pane>) -> Window needs { M
     let pane=d.tabs[0].panes.swap_remove(0) ?? return window()
     let _=ch.send(move pane)
     scope {
-        let task=fork { receive_task(ch,-1,true) }
+        let task=fork { receive_task(ch,-1,true,std.sync.Atomic.new(0u64)) }
         let w=window()
         let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return w }
         restore_pane(mut d,0,0,move ready,0,false)
@@ -107,9 +116,13 @@ priv fn wait_for_event(w:Window,mut d:Desk,mode:Obj,delay:f64,b:Bridge,ch:std.sy
     let _=ch.send(move p)
     Pty.enable(b.watcher,1)
     let raw:u64=0
+    // Socket readiness interrupts a blocked poll. The atomic also stops
+    // an active series of cursor reports before handling the UI event.
+    let stop=std.sync.Atomic.new(0u64)
     scope {
-        let task=fork { receive_task(ch,b.reader,false) }
+        let task=fork { receive_task(ch,b.reader,false,stop) }
         raw=next_event(w,mode,delay)
+        stop.store(1,.Release)
         let _=Intake.write(b.ui,[1u8],1)
         let ready=std.tasks.Task.join_ok(move task) ?? { d.quit=true; return 0 }
         let tmp:[u8;4]=[0;4]
@@ -134,7 +147,7 @@ test "startup decodes a multi-read burst, answers the live grid and preserves tr
         let ch=std.sync.Channel.new<Pane>(1)
         defer std.sync.Channel.release(move ch)
         let _=ch.send(move pane)
-        let ready=receive_task(ch,-1,true) ?? { assert false; return }
+        let ready=receive_task(ch,-1,true,std.sync.Atomic.new(0u64)) ?? { assert false; return }
         let reply:[u8;16]=[0;16]
         assert Intake.read(pair[1],mut reply,16)==6
         assert std.text.from_utf8_slice(reply[0..6])?=="\x1b[4;7R"
@@ -166,5 +179,34 @@ test "a startup handoff preserves a queued suffix, bell and synchronized update"
         let _=d.tabs[0].panes.swap_remove(0)?
         shutdown(mut d)
         assert d.tabs.is_empty()
+    }
+}
+
+test "idle request bursts stop at the deadline and resume with the live cursor" {
+    provide { Pty,Intake } {
+        let pair:[i32;2]=[0;2]
+        assert Pty.socketpair(1,1,0,mut pair)==0
+        defer { let _=Pty.close(pair[0]); let _=Pty.close(pair[1]) }
+        for fd in pair { assert Pty.flags(fd,4,4)==0 }
+        let p=Pane {shell:Shell {fd:pair[0],pid:0,queue:std.bytes.Bytes.new()},s:screen(90,6,50),id:1,profile:"test"}
+        let done=std.sync.Atomic.new(0u64)
+        let data="\x1b[3;5H界\x1b[6n"
+        assert Intake.write(pair[1],data,data.len())==data.len().to_i64()
+        let reply:[u8;32]=[0;32]
+        let start=Intake.time(8)
+        done.store(1,.Release)
+        serve_replies(mut p,done,start,start+100000000)
+        assert p.batch==0 && p.s.g.x==0
+        done.store(0,.Release)
+        serve_replies(mut p,done,start,start)
+        assert p.batch==0 && p.s.g.x==0 && Intake.read(pair[1],mut reply,32)<0
+        serve_replies(mut p,done,start,Intake.time(8)+100000000)
+        assert p.batch==data.len() && p.answering && p.s.answer.is_empty()
+        assert Intake.read(pair[1],mut reply,32)==6
+        assert std.text.from_utf8_slice(reply[0..6])?=="\x1b[3;7R"
+        assert Intake.write(pair[1],"abc",3)==3
+        serve_replies(mut p,done,start,Intake.time(8)+100000000)
+        assert p.batch==data.len()+3 && !p.answering && p.s.g.x==9
+        assert Intake.read(pair[1],mut reply,32)<0
     }
 }
