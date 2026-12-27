@@ -3,7 +3,7 @@ namespace boltterm
 // A deterministic AppKit/PTY journey. Invoked by tests/desktop.zsh in a
 // throwaway home. Test events go directly to this process, never the OS.
 priv fn press(w:Window,mut d:Desk,m:Metrics,code:u16,flags:u64,text:str) needs { Menu,Mac,Pty,std.sys.Fs } {
-    let ev=Mac.synthetic(Mac.events(),10,Point {x:0.0,y:0.0},flags,0.0,Mac.number(w.win),0,ns(text),ns(text),0,code)
+    let ev=Mac.synthetic(appkit_class(c"NSEvent"),10,Point {x:0.0,y:0.0},flags,0.0,Mac.number(w.win),0,ns(text),ns(text),0,code)
     let _=handle(w,mut d,ev,m)
 }
 priv fn contains_line(s:Screen,needle:str,exact:bool) -> bool {
@@ -45,7 +45,7 @@ priv fn exercise_idle(w:Window,mut d:Desk) -> bool needs { Mac,Pty,Intake,std.ta
     defer close_bridge(b)
     let ch=std.sync.Channel.new<Pane>(1)
     defer std.sync.Channel.release(move ch)
-    let key=Mac.synthetic(Mac.events(),10,Point {x:0.0,y:0.0},0,0.0,Mac.number(w.win),0,ns("g"),ns("g"),0,5)
+    let key=Mac.synthetic(appkit_class(c"NSEvent"),10,Point {x:0.0,y:0.0},0,0.0,Mac.number(w.win),0,ns("g"),ns("g"),0,5)
     Mac.post(w.app,key,1)
     // AppKit can copy posted objects and deliver queued system events first.
     // Match the dispatched key by value, never by pointer identity.
@@ -61,7 +61,7 @@ priv fn exercise_idle(w:Window,mut d:Desk) -> bool needs { Mac,Pty,Intake,std.ta
     let left=d.tabs[0].panes[0].id; let right=d.tabs[0].panes[1].id
     for i in 0..32u64 {
         refocus(mut d,i%2)
-        let ev=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,2140,0,0)
+        let ev=Mac.wake(appkit_class(c"NSEvent"),15,Point {x:0.0,y:0.0},0,0.0,0,0,2140,0,0)
         Mac.post(w.app,ev,1)
         let start=std.sys.Clock.now()
         let now=wait_for_event(w,mut d,mode,0.4,b,ch)

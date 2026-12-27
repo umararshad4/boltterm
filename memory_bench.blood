@@ -1,0 +1,94 @@
+namespace boltterm
+
+// Keep all grids alive until the sample finishes. Use /usr/bin/time -l to
+// measure the process separately from cumulative Blood allocation counters.
+priv fn memory_bench(kind:str) -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.IoError } {
+    if kind=="render" || kind=="full" || kind=="varied" {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        if kind=="render" { return canvas_bench(220,75,36,75,false)? }
+        return canvas_bench(160,60,125,60,kind=="varied")?
+    }
+    let idle=kind=="idle"
+    let width=if idle { 240u64 } else { 120u64 }
+    let height=if idle { 72u64 } else { 30u64 }
+    let panes=if idle { 24u64 } else if kind=="partial" { 12u64 } else { 4u64 }
+    let lines=if idle { 0u64 } else if kind=="partial" { 700u64 } else { 12000u64 }
+    let text=match kind {
+        "idle" => "",
+        "partial" | "short" => "task done",
+        "plain" => "INFO task completed after 123ms in project terminal. See local output for details.",
+        "styled" => "\x1b[32mOK\x1b[0m build ready \x1b[33m12ms\x1b[0m GET /api/projects/terminal",
+        "mixed" => "\x1b[32mOK\x1b[0m build ready · café 界 /api/projects/terminal → done",
+        "dense" => "active workspace: 日本語と中文の表示テスト / 🧑‍💻 ready e\u{301}nd",
+        _ => return 2,
+    }
+    let batch=""
+    for i in 0..100u64 { batch.push("$i $text\r\n") }
+    let screens:Vec<Screen>=Vec.with_capacity(panes)
+    let a=std.perf.heap_allocs()
+    let b=std.perf.heap_bytes()
+    let start=std.perf.now_ns()
+    for _ in 0..panes {
+        let s=screen(width,height,10000)
+        for _ in 0..lines/100 { feed(mut s,batch) }
+        screens.push(move s)
+    }
+    let elapsed=std.perf.now_ns()-start
+    let allocations=std.perf.heap_allocs()-a
+    let bytes=std.perf.heap_bytes()-b
+    let columns=0u64
+    let dense=0u64
+    let rows=0u64
+    for s in screens {
+        assert s.g.lines.len()==std.num.min(height+10000,std.num.max(height,lines+1))
+        assert s.g.scrolls==sub(lines+1,height)
+        assert s.g.x==0 && s.g.y==std.num.min(lines,height-1)
+        for row in s.g.lines {
+            columns+=row.used
+            rows+=1
+            if !row.cells.is_empty() { dense+=1 }
+        }
+        if !idle {
+            let last=s.g.lines[live(s.g,height-2)]
+            assert row_text(last,s.suffixes,0,width).starts_with("99 ")
+        }
+    }
+    std.sys.Stdio.write_out("$kind panes $panes rows $rows columns $columns cells_backed $dense allocations $allocations bytes $bytes ns $elapsed\n")?
+    0
+}
+
+priv fn canvas_bench(width:u64,height:u64,length:u64,count:u64,varied:bool) -> u8 needs { Mac,Draw,std.sys.Stdio } fails { std.sys.IoError } {
+    let parent=Mac.make(Mac.layers())
+    defer Mac.release(parent)
+    let m=metrics(14.0,2.0)
+    defer release_metrics(m)
+    let s=screen(width,height,10000)
+    let view=surface()
+    defer clear_surface(mut view)
+    let line=""
+    for j in 0..length { line.push_byte((65+j%26).to_u8()) }
+    for n in 0..count {
+        if n>0 { feed(mut s,"\r\n") }
+        // Hold dimensions and glyph count fixed, varying every row so
+        // repeated-line sharing cannot hide the cost of unique text.
+        if varied {
+            let digits="${1000+n}"
+            feed(mut s,digits)
+            feed(mut s,line[4..line.len()])
+        } else { feed(mut s,line) }
+    }
+    let a=std.perf.heap_allocs()
+    let start=std.perf.now_ns()
+    transaction()
+    layout(mut view,parent,m,2.0,3990.0,0.0,width,height)
+    render(mut view,s,m,1,Selection {},true)
+    finish_frame()
+    let elapsed=(std.perf.now_ns()-start)/1000
+    let alloc=std.perf.heap_allocs()-a
+    let bytes=0u64; let live=0u64
+    for r in view.rows { let ctx=r.surface.context; if ctx!=0 { bytes+=Draw.stride(ctx)*Draw.height(ctx); live+=1 } }
+    if live==0 || view.redraws==0 { return 1 }
+    std.sys.Stdio.write_out("canvas cols $width rows $height characters $length populated $count us $elapsed allocations $alloc live $live bytes $bytes\n")?
+    0
+}

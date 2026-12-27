@@ -1,9 +1,11 @@
 Package {
     name: "boltterm"
-    version: "0.2.5"
+    version: "0.2.7"
     toolchain: "0.0.23"
     entry: "boltterm.main"
     ffi: Ffi { symbols: [
+        "objc_getClass",
+        "dlopen",
         "pthread_self",
         "pthread_main_np",
         "pthread_override_qos_class_start_np",
@@ -11,7 +13,6 @@ Package {
         "kqueue",
         "kevent64",
         "frame",
-        "NSCursor",
         "IBeamCursor",
         "pointingHandCursor",
         "arrowCursor",
@@ -63,24 +64,13 @@ Package {
         "CTLineCreateWithAttributedString",
         "CTLineDraw",
         "CTLineGetTypographicBounds",
-        "NSAlert",
-        "NSAppearance",
-        "NSApplication",
         "NSAttributedString",
         "NSAutoreleasePool",
-        "NSColor",
         "NSDate",
         "NSDictionary",
-        "NSEvent",
-        "NSFont",
-        "NSMenu",
-        "NSMenuItem",
         "NSNumber",
         "NSObject",
-        "NSPasteboard",
         "NSString",
-        "NSWindow",
-        "NSWorkspace",
         "UTF8String",
         "_exit",
         "accessibilityDisplayShouldReduceMotion",
@@ -203,5 +193,5 @@ Package {
         "waitpid",
         "windowNumber",
         "write"
-    ], macos: Link { frameworks: ["Foundation","AppKit","CoreGraphics","CoreText","QuartzCore"], libs:["util"] } }
+    ], macos: Link { frameworks: ["Foundation","CoreGraphics","CoreText","QuartzCore"], libs:["util"] } }
 }

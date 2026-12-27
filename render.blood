@@ -8,7 +8,7 @@ priv const MARK:u32=0x345573
 priv struct Paint {
     // Canvas.width is the logical grid width. The layer and its backing
     // bitmap can be narrower because the clip owns the paper background.
-    surface:Canvas,raster:f64=0.0,blank:bool=false,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
+    surface:Canvas,raster:f64=0.0,image:u64=0,blank:bool=false,rev:u64=std.u64.MAX,from:u64=0,to:u64=0,caret:u64=std.u64.MAX
 }
 @derive(Copy)
 priv struct Shaped { cp:u32=0,suffix:u16=0,fg:u32=0,face:u64=0,line:u64=0 }
@@ -220,12 +220,12 @@ priv fn stamp_edits(c:Canvas,m:Metrics,row:Row,previous:Vec<Cell>,dirt:Damage,ol
     for k in 0..dirt.count {
         if !stamp_ascii(c,m,row,dirt.areas[k].lo,dirt.areas[k].hi) { return false }
     }
-    publish_row(c)
+    let _=publish_row(c)
     true
 }
 
-priv fn paint_damage(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b:u64,x:u64,shape:u32,dirt:Damage) needs { Mac,Draw } {
-    if c.context==0 { return }
+priv fn paint_damage(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<str>,width:u64,a:u64,b:u64,x:u64,shape:u32,dirt:Damage) -> u64 needs { Mac,Draw } {
+    if c.context==0 { return 0 }
     if dirt.full {
         paint_span(mut shapes,c,m,row,tails,width,a,b,x,shape,0,width)
     } else {
@@ -246,7 +246,9 @@ priv fn paint_damage(mut shapes:[Shaped],c:Canvas,m:Metrics,row:Row,tails:Vec<st
 priv fn painted_width(row:Row,cols:u64,to:u64,caret:u64,m:Metrics) -> f64 {
     let end=std.num.max(row.used,to)
     if caret<cols { end=std.num.max(end,caret+1) }
-    let want=((end+4+31)/32)*32
+    // Smaller width increments on longer lines reduce blank pixels in each
+    // image while keeping enough headroom to avoid resizing per keystroke.
+    let want=if end<64 { ((end+4+31)/32)*32 } else { ((end+4+15)/16)*16 }
     if want>=cols || row.latin || row.mixed { return m.cw*cols.to_f64() }
     if row.text.is_empty() {
         for i in 0..row.used {
@@ -254,6 +256,17 @@ priv fn painted_width(row:Row,cols:u64,to:u64,caret:u64,m:Metrics) -> f64 {
         }
     }
     m.cw*want.to_f64()
+}
+
+// Identity of an image is established by every displayed cell, never a
+// hash. Both rows belong to the same screen and share its suffix table.
+priv fn same_cells(a:Row,b:Row) -> bool {
+    if a.used!=b.used { return false }
+    if !a.text.is_empty() && !b.text.is_empty() && a.runs.is_empty() && b.runs.is_empty() {
+        return a.uniform==b.uniform && std.bytes.eq(a.text.view_of(),b.text.view_of())
+    }
+    for x in 0..a.used { if cell_at(a,x)!=cell_at(b,x) { return false } }
+    true
 }
 
 @derive(Copy)
@@ -325,11 +338,28 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
             view.rows[y]=Paint {surface:empty,raster:old.raster,blank:true,rev:rev,caret:stamp}
             continue
         }
-        // A previously blank layer has no up-to-date backing bitmap.
-        if !force && !old.blank && old.caret!=std.u64.MAX {
+        // Adjacent repeated rows can point at the same detached CGImage.
+        // Never share a writable context. A later edit will paint in full.
+        if j>first && used!=0 {
+            let prior=view.rows[(y+count-1)%count]
+            if prior.image!=0 && prior.caret==stamp && prior.from==a && prior.to==b &&
+                same_cells(s.g.lines[i],s.g.lines[index(s.g,origin+j-2)]) {
+                let c=old.surface
+                if old.image!=prior.image { Mac.contents(c.layer,prior.image); view.redraws+=1 }
+                if old.raster!=prior.raster {
+                    let top=height-(j.to_i64()+view.bias).to_f64()*m.ch
+                    Mac.frame(c.layer,Rect {x:0.0,y:top,w:prior.raster,h:m.ch})
+                }
+                if c.context!=0 { Draw.free(c.context); c.context=0 }
+                view.snapshots[y].clear()
+                view.rows[y]=Paint {surface:c,raster:prior.raster,image:prior.image,rev:rev,from:a,to:b,caret:stamp}
+                continue
+            }
+        }
+        if !force && old.surface.context!=0 && old.caret!=std.u64.MAX {
             dirt=difference(s.g.lines[i],view.snapshots[y],s.g.w,old,a,b,stamp)
             if !dirt.full && dirt.count==0 {
-                view.rows[y]=Paint {surface:old.surface,raster:old.raster,rev:rev,from:a,to:b,caret:stamp}
+                view.rows[y]=Paint {surface:old.surface,raster:old.raster,image:old.image,rev:rev,from:a,to:b,caret:stamp}
                 continue
             }
         }
@@ -371,8 +401,8 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
             view.snapshots[y].clear()
             for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
         }
-        if !stamped { paint_damage(mut view.shapes.view_of_mut(),c,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt) }
-        view.rows[y]=Paint {surface:c,raster:raster,rev:rev,from:a,to:b,caret:stamp}
+        let image=if stamped { 0u64 } else { paint_damage(mut view.shapes.view_of_mut(),c,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt) }
+        view.rows[y]=Paint {surface:c,raster:raster,image:image,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
     }
 }

@@ -74,7 +74,7 @@ priv fn pointer_target(tab:Tab,x:f64,y:f64) -> u64 {
     if divider_distance(tab,x,y)>=0.0 { 1 } else { 0 }
 }
 priv fn update_cursor(tab:Tab,x:f64,y:f64,h:f64,hover:i64) needs { Mac } {
-    let cursors=Mac.cursors()
+    let cursors=appkit_class(c"NSCursor")
     if hover!= -1 { Mac.set_cursor(Mac.hand(cursors)); return }
     if y<TOP || y>=h-FOOT { Mac.set_cursor(Mac.arrow(cursors)); return }
     if !tab.zoomed && tab.panes.len()==2 {

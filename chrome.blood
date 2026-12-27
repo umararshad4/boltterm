@@ -217,7 +217,7 @@ priv fn draw_footer(f:Canvas,d:Desk) needs { Mac,Draw } {
         caption(f,flag,d.w-180.0,10.0,78.0,11.5,tone,false,false)
     }
     box(f,d.w-96.0,8.0,1.0,12.0,RULE)
-    let size=make_line(Draw.ui(Draw.fonts(),11.5,0.0),"${g.w} × ${g.h}",MUTED)
+    let size=make_line(Draw.ui(appkit_class(c"NSFont"),11.5,0.0),"${g.w} × ${g.h}",MUTED)
     defer Draw.free(size)
     Draw.position(f.context,d.w-16.0-std.f64.ceil(Draw.advance_line(size,0,0,0)),10.0)
     Draw.draw_line(size,f.context)

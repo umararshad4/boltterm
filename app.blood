@@ -97,7 +97,7 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     let keys=key_bytes(code,flags,to_text(Mac.chars(event)),to_text(Mac.plain(event)),d.tabs[t].panes[k].s.cursor_keys)
     if !keys.is_empty() {
         if d.tabs[t].panes[k].s.g.offset!=0 || d.tabs[t].panes[k].s.g.fraction!=0.0 { d.chrome=true }
-        Mac.hide_pointer(Mac.cursors(),1)
+        Mac.hide_pointer(appkit_class(c"NSCursor"),1)
     }
     send_input(mut d.tabs[t].panes[k],keys)
     true
@@ -157,7 +157,7 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
             let p=Mac.location(ev)
             if kind==5 {
                 let hit=palette_row(d,p.x,d.h-p.y,palette_count(d))
-                Mac.set_cursor(if hit.is_some() { Mac.hand(Mac.cursors()) } else { Mac.arrow(Mac.cursors()) })
+                Mac.set_cursor(if hit.is_some() { Mac.hand(appkit_class(c"NSCursor")) } else { Mac.arrow(appkit_class(c"NSCursor")) })
                 palette_point(mut d,p.x,d.h-p.y)
             }
             else { palette_scroll(mut d,Mac.dy(ev),Mac.precise(ev)!=0) }
@@ -283,6 +283,8 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let rows=if d.rows!=0 { d.rows } else { 29u64 }
     if !spawn_pane(mut d,false,false,profile,cmd,cols,rows) { std.sys.Stdio.eprintln("Could not open a PTY for this profile."); return 1 }
     defer shutdown(mut d)
+    let lifetime=Mac.make(Mac.pool())
+    defer Mac.drain(lifetime)
     let ch=std.sync.Channel.new<Pane>(1)
     defer std.sync.Channel.release(move ch)
     let w=startup_window(mut d,ch)

@@ -40,7 +40,6 @@ priv extern service Draw {
     @objc("initWithString:attributes:") fn styled(o:Obj,s:Obj,attrs:Obj) -> Obj
     @objc_class("NSDictionary") fn dictionary() -> Obj
     @objc("dictionaryWithObjects:forKeys:count:") fn dict(o:Obj,@ptr values:[u64],@ptr keys:[u64],count:u64) -> Obj
-    @objc_class("NSFont") fn fonts() -> Obj
     @objc("systemFontOfSize:weight:") fn ui(o:Obj,size:f64,weight:f64) -> Obj
     @objc("fontWithName:size:") fn lookup(o:Obj,name:Obj,size:f64) -> u64
 }
@@ -110,12 +109,12 @@ priv fn input_field(c:Canvas,d:Desk,hint:str,x:f64,y:f64,width:f64,size:f64) nee
     let caret=x
     let selected=d.selected && !d.query.is_empty()
     let text=if d.query.is_empty() { hint.clone() } else { d.query.clone() }
-    let glyphs=make_line(Draw.ui(Draw.fonts(),size,0.0),text,if d.query.is_empty() { MUTED } else { BRIGHT })
+    let glyphs=make_line(Draw.ui(appkit_class(c"NSFont"),size,0.0),text,if d.query.is_empty() { MUTED } else { BRIGHT })
     defer Draw.free(glyphs)
     let advance=Draw.advance_line(glyphs,0,0,0)
     let at=std.num.min(d.caret,d.query.len())
     let prefix=if at==0 { 0.0 } else if at==d.query.len() { advance } else {
-        let left=make_line(Draw.ui(Draw.fonts(),size,0.0),d.query[0..at],BRIGHT)
+        let left=make_line(Draw.ui(appkit_class(c"NSFont"),size,0.0),d.query[0..at],BRIGHT)
         let len=Draw.advance_line(left,0,0,0)
         Draw.free(left)
         len
@@ -132,7 +131,7 @@ priv fn input_field(c:Canvas,d:Desk,hint:str,x:f64,y:f64,width:f64,size:f64) nee
     Draw.restore(c.context)
 }
 priv fn ui_label(c:Canvas,text:str,x:f64,y:f64,sz:f64,rgb:u32,bold:bool) needs { Draw,Mac } {
-    let font=Draw.ui(Draw.fonts(),sz,if bold { 0.3 } else { 0.0 })
+    let font=Draw.ui(appkit_class(c"NSFont"),sz,if bold { 0.3 } else { 0.0 })
     label(c,font,text,x,y,rgb)
 }
 
@@ -147,7 +146,7 @@ priv fn face(name:str,sz:f64) -> Face needs { Mac,Draw } {
     Face {raw:font,glyph:table}
 }
 priv fn metrics(size:f64,scale:f64) -> Metrics needs { Draw,Mac } {
-    let custom=Draw.lookup(Draw.fonts(),ns("JetBrainsMonoNF-Regular"),size)!=0
+    let custom=Draw.lookup(appkit_class(c"NSFont"),ns("JetBrainsMonoNF-Regular"),size)!=0
     let faces:Vec<Face>=[]
     for suffix in ["Regular","Bold","Italic","BoldItalic"] {
         let name=if custom { "JetBrainsMonoNF-$suffix" } else { "Menlo-$suffix" }
@@ -166,18 +165,20 @@ priv fn release_metrics(m:Metrics) needs { Draw } {
     for f in m.faces { Draw.free(f.raw) }
 }
 
-priv fn publish_row(c:Canvas) needs { Draw,Mac } {
+// CALayer retains its immutable image until the next contents change.
+priv fn publish_row(c:Canvas) -> u64 needs { Draw,Mac } {
     let ctx=c.context
     let stride=Draw.stride(ctx)
     let h=Draw.height(ctx)
     let data=Draw.data(0,Draw.pixels(ctx),(stride*h).to_i64())
-    if data==0 { return }
+    if data==0 { return 0 }
     defer Draw.free(data)
     let src=Draw.provider(data)
-    if src==0 { return }
+    if src==0 { return 0 }
     defer Draw.free(src)
     let image=Draw.snapshot(Draw.width(ctx),h,8,32,stride,Draw.colorspace(ctx),0x2002,src,0,0,0)
-    if image==0 { return }
+    if image==0 { return 0 }
     Mac.contents(c.layer,image)
     Draw.free(image)
+    image
 }

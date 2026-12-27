@@ -4,8 +4,6 @@ namespace boltterm
 // into a borrowed workspace from an Objective-C callback.
 priv extern service Menu {
     @objc_class("NSObject") fn object() -> Obj
-    @objc_class("NSMenu") fn menus() -> Obj
-    @objc_class("NSMenuItem") fn items() -> Obj
     @objc("addItem:") fn insert(o:Obj,item:Obj)
     @objc("setSubmenu:") fn submenu(o:Obj,sub:Obj)
     @objc("setMainMenu:") fn main(o:Obj,menu:Obj)
@@ -27,13 +25,13 @@ priv extern service Menu {
 pub fn menu_callback(_this:u64,_sel:u64,sender:u64) {
     provide { Mac,Menu } {
         let id=Menu.tag(Obj {raw:sender})
-        let event=Mac.wake(Mac.events(),15,Point {x:0.0,y:0.0},0,0.0,0,0,2138,id,0)
-        Mac.post(Mac.shared(Mac.application()),event,0)
+        let event=Mac.wake(appkit_class(c"NSEvent"),15,Point {x:0.0,y:0.0},0,0.0,0,0,2138,id,0)
+        Mac.post(Mac.shared(appkit_class(c"NSApplication")),event,0)
     }
 }
 priv fn submenu(parent:Obj,title:str) -> Obj needs { Mac,Menu } {
-    let item=Mac.make(Menu.items())
-    let group=Mac.make(Menu.menus())
+    let item=Mac.make(appkit_class(c"NSMenuItem"))
+    let group=Mac.make(appkit_class(c"NSMenu"))
     Mac.title(group,ns(title))
     Mac.title(item,ns(title))
     Menu.insert(parent,item)
@@ -54,10 +52,10 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     Menu.register(cls)
     // Menu items hold a weak target. Keep the single target for process lifetime.
     let target=Mac.make(Obj {raw:cls})
-    let main=Mac.make(Menu.menus())
+    let main=Mac.make(appkit_class(c"NSMenu"))
     let first=submenu(main,"BoltTerm")
     let _=Menu.add(first,ns("About BoltTerm"),Menu.selector(c"orderFrontStandardAboutPanel:"),ns(""))
-    Menu.insert(first,Menu.separator(Menu.items()))
+    Menu.insert(first,Menu.separator(appkit_class(c"NSMenuItem")))
     menu_item(first,target,27,",",CMD)
     menu_item(first,target,20,"p",CMD)
     let _=Menu.add(first,ns("Hide BoltTerm"),Menu.selector(c"hide:"),ns("h"))
@@ -67,7 +65,7 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     menu_item(sessions,target,7,"",0)
     menu_item(sessions,target,5,"t",CMD|SHIFT)
     menu_item(sessions,target,6,"t",CMD|ALT)
-    Menu.insert(sessions,Menu.separator(Menu.items()))
+    Menu.insert(sessions,Menu.separator(appkit_class(c"NSMenuItem")))
     menu_item(sessions,target,1,"d",CMD)
     menu_item(sessions,target,2,"d",CMD|SHIFT)
     menu_item(sessions,target,28,"p",CMD|SHIFT)
@@ -79,7 +77,7 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     menu_item(edit,target,30,"c",CMD|ALT)
     menu_item(edit,target,16,"v",CMD)
     menu_item(edit,target,21,"a",CMD)
-    Menu.insert(edit,Menu.separator(Menu.items()))
+    Menu.insert(edit,Menu.separator(appkit_class(c"NSMenuItem")))
     menu_item(edit,target,3,"f",CMD)
     menu_item(edit,target,4,"r",CTRL)
     menu_item(edit,target,11,"k",CMD)
@@ -87,7 +85,7 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     menu_item(view,target,12,"=",CMD)
     menu_item(view,target,13,"-",CMD)
     menu_item(view,target,14,"0",CMD)
-    Menu.insert(view,Menu.separator(Menu.items()))
+    Menu.insert(view,Menu.separator(appkit_class(c"NSMenuItem")))
     menu_item(view,target,9,"",0)
     menu_item(view,target,10,"",0)
     menu_item(view,target,31,"\r",CMD)

@@ -50,3 +50,44 @@ test "row backing follows visible ink, selections and cursor, with a pixel-exact
         }
     }
 }
+
+test "identical painted rows share immutable images until contents or overlays diverge" {
+    provide { Mac,Draw,RasterCheck } {
+        let pool=Mac.make(Mac.pool())
+        defer Mac.drain(pool)
+        let root=Mac.make(Mac.layers())
+        defer Mac.release(root)
+        let m=metrics(14.0,2.0)
+        defer release_metrics(m)
+        let s=screen(100,6,100)
+        let view=surface()
+        defer clear_surface(mut view)
+        transaction()
+        layout(mut view,root,m,2.0,240.0,0.0,100,6)
+        feed(mut s,"\x1b[?25l")
+        for _ in 0..4 { feed(mut s,"\x1b[33mBuild\x1b[0m · 界e\u{301}\r\n") }
+        render(mut view,s,m,1,Selection {},true)
+        let first=view.rows[0].image
+        assert first!=0 && view.rows[0].surface.context!=0
+        for i in 1..4u64 { assert view.rows[i].image==first && view.rows[i].surface.context==0 }
+        feed(mut s,"\x1b[1;1Hnew\x1b[3;1H\x1b[32mBuild\x1b[0m")
+        render(mut view,s,m,1,Selection {},true)
+        assert view.rows[0].image!=first && view.rows[2].image!=first
+        assert view.rows[1].image==first && view.rows[3].image==first
+        assert view.rows[2].surface.context!=0
+        render(mut view,s,m,1,Selection {anchor:100,end:104},true)
+        assert view.rows[1].surface.context!=0 && view.rows[3].image==first
+        feed(mut s,"\x1b[4;2H\x1b[?25h")
+        render(mut view,s,m,1,Selection {},true)
+        assert view.rows[3].surface.context!=0
+        let ctx=view.rows[3].surface.context
+        let n=(Draw.stride(ctx)*Draw.height(ctx)).to_i64()
+        let sample=Draw.data(0,Draw.pixels(ctx),n)
+        defer Draw.free(sample)
+        render(mut view,s,m,2,Selection {},true)
+        let full=Draw.data(0,Draw.pixels(ctx),n)
+        defer Draw.free(full)
+        assert RasterCheck.equal(sample,full)!=0
+        finish_frame()
+    }
+}

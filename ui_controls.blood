@@ -33,7 +33,7 @@ priv fn profile_name(name:str) -> str {
 // while a tab name retains the start. Never split an emoji or combining mark.
 priv fn caption(c:Canvas,text:str,x:f64,y:f64,width:f64,size:f64,ink:u32,bold:bool,tail:bool) needs { Draw,Mac } {
     if text.is_empty() || width<15.0 { return }
-    let font=Draw.ui(Draw.fonts(),size,if bold { 0.3 } else { 0.0 })
+    let font=Draw.ui(appkit_class(c"NSFont"),size,if bold { 0.3 } else { 0.0 })
     let line=make_line(font,text,ink)
     defer Draw.free(line)
     if Draw.advance_line(line,0,0,0)<=width {
@@ -79,7 +79,7 @@ priv fn plus_icon(c:Canvas,x:f64,y:f64,ink:u32) needs { Draw } {
 }
 priv fn keycap(c:Canvas,text:str,right:f64,y:f64,selected:bool) needs { Draw,Mac } {
     let color=if selected { 0x365550u32 } else { 0x292f3au32 }
-    let glyphs=make_line(Draw.ui(Draw.fonts(),11.5,0.15),text,if selected { 0xc5f6df } else { 0xbed0e3 })
+    let glyphs=make_line(Draw.ui(appkit_class(c"NSFont"),11.5,0.15),text,if selected { 0xc5f6df } else { 0xbed0e3 })
     defer Draw.free(glyphs)
     let width=std.f64.ceil(Draw.advance_line(glyphs,0,0,0))
     pill(c,right-width-14.0,y,width+14.0,21.0,5.0,color)

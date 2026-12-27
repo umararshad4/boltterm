@@ -111,19 +111,19 @@ priv fn delimiter(cp:u32) -> bool {
 }
 
 priv fn clipboard_text() -> str needs { Mac } {
-    to_text(Mac.read(Mac.board(Mac.pasteboard()),ns("public.utf8-plain-text")))
+    to_text(Mac.read(Mac.board(appkit_class(c"NSPasteboard")),ns("public.utf8-plain-text")))
 }
 priv fn copy_to_board(text:str) needs { Mac } {
     let _=write_clipboard(text)
 }
 priv fn write_clipboard(text:str) -> bool needs { Mac } {
     if text.is_empty() { return false }
-    let board=Mac.board(Mac.pasteboard())
+    let board=Mac.board(appkit_class(c"NSPasteboard"))
     let _=Mac.clear(board)
     Mac.write(board,ns(text),ns("public.utf8-plain-text"))!=0
 }
 priv fn confirm(message:str,note:str,action:str) -> bool needs { Mac } {
-    let a=Mac.make(Mac.alert())
+    let a=Mac.make(appkit_class(c"NSAlert"))
     defer Mac.release(a)
     Mac.message(a,ns(message)); Mac.info(a,ns(note))
     let _=Mac.add_button(a,ns("Cancel"))

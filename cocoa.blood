@@ -13,8 +13,20 @@ priv struct Size { w:f64,h:f64 }
 @derive(Copy)
 priv struct Point { x:f64,y:f64 }
 
+// Load AppKit on first use on the UI thread. The first PTY can launch and
+// process output while the window framework is being mapped into memory.
+priv fn appkit_class(name:std.ffi.CStr) -> Obj needs { Mac } {
+    let cls=Mac.objc_class_named(name)
+    if cls!=0 { return Obj {raw:cls} }
+    let handle=Mac.load_ui(c"/System/Library/Frameworks/AppKit.framework/AppKit",1)
+    assert handle!=0
+    let found=Mac.objc_class_named(name)
+    assert found!=0
+    Obj {raw:found}
+}
 priv extern service Mac {
-    @objc_class("NSCursor") fn cursors() -> Obj
+    fn objc_class_named(name:std.ffi.CStr) -> u64 = "objc_getClass"
+    fn load_ui(name:std.ffi.CStr,flags:i32) -> u64 = "dlopen"
     @objc("IBeamCursor") fn ibeam(o:Obj) -> Obj
     @objc("pointingHandCursor") fn hand(o:Obj) -> Obj
     @objc("arrowCursor") fn arrow(o:Obj) -> Obj
@@ -22,16 +34,13 @@ priv extern service Mac {
     @objc("rowResizeCursor") fn resize_rows(o:Obj) -> Obj
     @objc("set") fn set_cursor(o:Obj)
     @objc("setHiddenUntilMouseMoves:") fn hide_pointer(o:Obj,on:i8)
-    @objc_class("NSEvent") fn events() -> Obj
     @objc("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:") fn synthetic(o:Obj,kind:u64,move point:Point,mods:u64,stamp:f64,w:i64,ctx:u64,chars:Obj,plain:Obj,repeat:i8,code:u16) -> Obj
     @objc("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:") fn wake(o:Obj,t:u64,move p:Point,flags:u64,stamp:f64,w:i64,ctx:u64,kind:i16,a:i64,b:i64) -> Obj
     @objc("postEvent:atStart:") fn post(o:Obj,ev:Obj,first:i8)
-    @objc_class("NSAlert") fn alert() -> Obj
     @objc("setMessageText:") fn message(o:Obj,s:Obj)
     @objc("setInformativeText:") fn info(o:Obj,s:Obj)
     @objc("addButtonWithTitle:") fn add_button(o:Obj,s:Obj) -> Obj
     @objc("runModal") fn modal(o:Obj) -> i64
-    @objc_class("NSApplication") fn application() -> Obj
     @objc("sharedApplication") fn shared(c:Obj) -> Obj
     @objc("setActivationPolicy:") fn policy(app:Obj,mode:i64) -> i8
     @objc("activateIgnoringOtherApps:") fn activate(app:Obj,active:i8)
@@ -59,7 +68,6 @@ priv extern service Mac {
     @objc("clickCount") fn clicks(o:Obj) -> i64
     @objc("scrollingDeltaY") fn dy(o:Obj) -> f64
     @objc("hasPreciseScrollingDeltas") fn precise(o:Obj) -> i8
-    @objc_class("NSWindow") fn windows() -> Obj
     @objc("initWithContentRect:styleMask:backing:defer:") fn window(o:Obj,move rect:Rect,mask:u64,backing:u64,later:i8) -> Obj
     @objc("setContentSize:") fn resize(o:Obj,move sz:Size)
     @objc("center") fn center(o:Obj)
@@ -70,7 +78,6 @@ priv extern service Mac {
     @objc("setTitlebarAppearsTransparent:") fn transparent(o:Obj,n:i8)
     @objc("setBackgroundColor:") fn background(o:Obj,c:Obj)
     @objc("setAppearance:") fn appearance(o:Obj,c:Obj)
-    @objc_class("NSAppearance") fn appearances() -> Obj
     @objc("appearanceNamed:") fn named(o:Obj,s:Obj) -> Obj
     @objc("setAcceptsMouseMovedEvents:") fn mouse_move(o:Obj,n:i8)
     @objc("isKeyWindow") fn is_key(o:Obj) -> i8
@@ -87,11 +94,9 @@ priv extern service Mac {
     @objc("toggleFullScreen:") fn full(o:Obj,sender:Obj)
     @objc("miniaturize:") fn minimise(o:Obj,sender:Obj)
     @objc("performWindowDragWithEvent:") fn drag(o:Obj,event:Obj)
-    @objc_class("NSColor") fn colors() -> Obj
     @objc("colorWithSRGBRed:green:blue:alpha:") fn color(c:Obj,r:f64,g:f64,b:f64,a:f64) -> Obj
     @objc("setCornerRadius:") fn rounded(o:Obj,r:f64)
     @objc("setMasksToBounds:") fn clip(o:Obj,value:i8)
-    @objc_class("NSWorkspace") fn workspaces() -> Obj
     @objc("sharedWorkspace") fn shared_workspace(o:Obj) -> Obj
     @objc("accessibilityDisplayShouldReduceMotion") fn reduced(o:Obj) -> i8
     @objc_class("CABasicAnimation") fn animations() -> Obj
@@ -115,7 +120,6 @@ priv extern service Mac {
     @objc("setDisableActions:") fn disable(o:Obj,n:i8)
     @objc("commit") fn commit(o:Obj)
     @objc("flush") fn flush(o:Obj)
-    @objc_class("NSPasteboard") fn pasteboard() -> Obj
     @objc("generalPasteboard") fn board(o:Obj) -> Obj
     @objc("stringForType:") fn read(o:Obj,mime:Obj) -> u64
     @objc("clearContents") fn clear(o:Obj) -> i64
@@ -132,7 +136,7 @@ priv fn to_text(raw:u64) -> str needs { Mac } {
     Mac.utf(Obj {raw:raw}).to_str() ?? ""
 }
 priv fn color(rgb:u32) -> Obj needs { Mac } {
-    Mac.color(Mac.colors(),(rgb>>16u32).to_f64()/255.0,((rgb>>8u32)&255).to_f64()/255.0,(rgb&255).to_f64()/255.0,1.0)
+    Mac.color(appkit_class(c"NSColor"),(rgb>>16u32).to_f64()/255.0,((rgb>>8u32)&255).to_f64()/255.0,(rgb&255).to_f64()/255.0,1.0)
 }
 priv fn layer(view:Obj,scale:f64) -> Obj needs { Mac } {
     let l=Mac.make(Mac.layers())
@@ -145,16 +149,16 @@ priv fn layer(view:Obj,scale:f64) -> Obj needs { Mac } {
 @derive(Copy)
 priv struct Window { app:Obj,win:Obj,view:Obj,root:Obj }
 priv fn window() -> Window needs { Mac } {
-    let app=Mac.shared(Mac.application())
+    let app=Mac.shared(appkit_class(c"NSApplication"))
     let _=Mac.policy(app,0)
     Mac.finish(app)
-    let win=Mac.window(Mac.alloc(Mac.windows()),Rect {x:0.0,y:0.0,w:1090.0,h:710.0},32783,2,0)
+    let win=Mac.window(Mac.alloc(appkit_class(c"NSWindow")),Rect {x:0.0,y:0.0,w:1090.0,h:710.0},32783,2,0)
     Mac.close_mode(win,0)
     Mac.minsize(win,Size {w:450.0,h:255.0})
     Mac.title_mode(win,1)
     Mac.transparent(win,1)
     Mac.background(win,color(PAPER))
-    Mac.appearance(win,Mac.named(Mac.appearances(),ns("NSAppearanceNameDarkAqua")))
+    Mac.appearance(win,Mac.named(appkit_class(c"NSAppearance"),ns("NSAppearanceNameDarkAqua")))
     Mac.mouse_move(win,1)
     Mac.title(win,ns("BoltTerm"))
     Mac.center(win)
@@ -179,7 +183,7 @@ priv fn finish_frame() needs { Mac } {
 }
 
 priv fn entrance(layer:Obj) needs { Mac } {
-    if Mac.reduced(Mac.shared_workspace(Mac.workspaces()))!=0 { return }
+    if Mac.reduced(Mac.shared_workspace(appkit_class(c"NSWorkspace")))!=0 { return }
     let anim=Mac.animation(Mac.animations(),ns("opacity"))
     Mac.duration(anim,0.10)
     Mac.start(anim,Mac.decimal(Mac.numbers(),0.3))
