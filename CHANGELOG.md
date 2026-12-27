@@ -4,8 +4,15 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-27
+
 ### Changed
 
+- The first shell can run while macOS loads AppKit. The foreground reader can answer consecutive requests after an idle wait, with a 1.25 ms limit and cancellation on UI events.
+- Plain output uses 64-byte SIMD scans and batches scrollback updates. Adjacent rows can reuse a rendered image when their text, styles, selection and cursor match. The [0.2.7 benchmarks](bench/patch-027.md) measure both repeated and distinct rows.
+- Large histories use less memory. BoltTerm allocates cell arrays on demand, stores sparse Unicode directly in compact rows and reuses eligible rows during resize. Search can skip rows without decoding their text.
+- Blank rows share the pane background. For short ASCII lines the renderer sizes its backing images to cover the text, cursor and selection. See the [0.2.6 memory and speed measurements](bench/patch-026.md).
+- The decoder processes batches of plain lines and handles complete RGB color sequences directly. Partial sequences still work across reads.
 - The terminal can answer repeated cursor queries while AppKit draws a snapshot. The [0.2.5 measurements](bench/patch-025.md) cover slow replies, stalls and the p95 latency tradeoff.
 - Terminal programs can get cursor positions sooner during rapid exchanges. The foreground pane checks for the next request after a successful reply, with a short time limit. A blocked reply keeps its place behind queued input. See the [0.2.4 measurements](bench/patch-024.md).
 - During startup the first pane can process shell output while AppKit creates the window. BoltTerm reuses the first header and footer and installs the menu after the first frame, before handling input.
@@ -18,8 +25,14 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Faster ASCII and color parsing and a more compact Retina glyph cache reduce work during sustained redraws.
 - Keystrokes can go straight to a writable shell. If it is busy, BoltTerm queues the remaining bytes in order.
 
+### Fixed
+
+- Copy Last Output keeps the shell prompt boundary when zsh clears to the end of the line or screen before redrawing the prompt.
+
 ### Added
 
+- The `--memory-bench varied` workload changes each line on a dense 160 × 60 canvas.
+- The Blood benchmark includes peak memory workloads and repeated output bursts in a single terminal window.
 - `boltterm --session-bench` and `boltterm --scroll-bench` measure pane dispatch and scrolling. The [0.2.2 results](bench/patch-022.md) also cover larger PTY replies, mixed-script history and a locked-screen comparison with Ghostty.
 - `boltterm --burst-bench` and `boltterm --resize-bench` measure short PTY exchanges and full-history resizing. See the [patch measurements](bench/patch-021.md).
 
@@ -58,6 +71,7 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/umararshad4/boltterm/compare/v0.2.0...v0.2.7
 [0.2.0]: https://github.com/umararshad4/boltterm/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/umararshad4/boltterm/releases/tag/v0.1.0

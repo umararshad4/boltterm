@@ -1,10 +1,12 @@
-# BoltTerm 0.2
+# BoltTerm 0.2.7
 
 A native macOS terminal for Apple Silicon. The terminal emulator, PTY manager, input handling, renderer, window and benchmark workload are written in [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23). Shell profiles are zsh configuration. The app draws through AppKit, Core Text, Core Graphics and Core Animation. No web view or resident server.
 
 [Download the latest release](https://github.com/umararshad4/boltterm/releases/latest) · [Changelog](CHANGELOG.md)
 
-[0.2.5 tail latency](bench/patch-025.md) · [0.2.4 cursor replies](bench/patch-024.md) · [0.2.3 startup and throughput](bench/patch-023.md) · [0.2.2 performance notes](bench/patch-022.md) · [0.2.1 performance notes](bench/patch-021.md) · [0.2.0 comparison with Ghostty, Alacritty and kitty](bench/results.md) · [Reproduce the benchmark](bench/README.md)
+**0.2.7** reduces memory use in long terminal sessions and speeds up plain-text decoding. It also fixes Copy Last Output after a zsh prompt redraw. The [three-version comparison](bench/patch-027.md) covers rendering, startup and differences between short and sustained cursor queries.
+
+[0.2.7 latency and rendering](bench/patch-027.md) · [0.2.6 memory and speed](bench/patch-026.md) · [0.2.5 tail latency](bench/patch-025.md) · [0.2.4 cursor replies](bench/patch-024.md) · [0.2.3 startup and throughput](bench/patch-023.md) · [0.2.2 performance notes](bench/patch-022.md) · [0.2.1 performance notes](bench/patch-021.md) · [0.2.0 comparison with Ghostty, Alacritty and kitty](bench/results.md) · [Reproduce the benchmark](bench/README.md)
 
 In the 0.2.0 comparison with 0.1.0, using a small history, median time from a synthetic keystroke to frame submission fell from 981.5 µs to 391.5 µs. Searching for absent text in 10,030 styled rows fell from 3,688.5 µs to 122 µs. The installed build had the lowest median time on all five workloads on this M1. For 100,000 plain lines BoltTerm took 48.23 ms and Ghostty took 54.29 ms. For 40,000 styled lines they took 11.88 ms and 15.27 ms. Plain output varied enough for the order to change between comparisons.
 
@@ -78,9 +80,9 @@ make package
 make install
 ```
 
-The terminal reads the focused PTY on an interruptible Blood task while AppKit waits for input. During bursts, a bounded pool of reusable buffers lets reading overlap with parsing and drawing. The renderer reuses one viewport and detects small changes within each row. Regular Retina text uses cached glyphs with Core Text fallback for overhangs. Shaped Unicode lines use a bounded per-surface cache. The tests compare actual pixel buffers at 1× and 2×. Common single-column text shares style information, while wide glyphs, combining marks and cursor edits expand to full cells. Background panes have shorter read budgets. The render diagnostic checks row reuse and the desktop test checks cancellation while switching split panes.
+The terminal reads the focused PTY on an interruptible Blood task while AppKit waits for input. During bursts, a bounded pool of reusable buffers lets reading overlap with parsing and drawing. The renderer reuses one viewport and detects small changes within each row. Regular Retina text uses cached glyphs with Core Text fallback for overhangs. Shaped Unicode lines use a bounded per-surface cache. The tests compare actual pixel buffers at 1× and 2×. Compact rows share style information and can hold occasional wide characters. Dense scripts, combining marks and cursor edits can expand to full cells. Background panes have shorter read budgets. The render diagnostic checks row reuse and the desktop test checks cancellation while switching split panes.
 
-Use `build/boltterm --scroll-bench` to measure scrolling and `build/boltterm --session-bench` for pane dispatch. Run `build/boltterm --resize-bench` to time full-history reflow and `build/boltterm --burst-bench` for short PTY exchanges. Use `build/boltterm --frame-bench` for the redraw and allocation checks and `build/boltterm --search-bench` for scrollback search and copy. The [benchmark notes](bench/README.md) explain each timer.
+Use `/usr/bin/time -l build/boltterm --memory-bench mixed` to measure peak process memory with four full scrollback histories. Compare `--memory-bench full` with `--memory-bench varied` to measure repeated and distinct rows at the same size. Use `build/boltterm --scroll-bench` to measure scrolling and `build/boltterm --session-bench` for pane dispatch. Run `build/boltterm --resize-bench` to time full-history reflow and `build/boltterm --burst-bench` for short PTY exchanges. Use `build/boltterm --frame-bench` for the redraw and allocation checks and `build/boltterm --search-bench` for scrollback search and copy. The [benchmark notes](bench/README.md) explain each timer.
 
 The desktop test requires zoxide and zsh-autosuggestions. It opens real PTYs with a temporary home, tests completion, suggestion acceptance, navigation and history, creates splits and tabs, searches the screen and edits a fixture in Vim. Packaging runs this again on the extracted ZIP. Installation is scoped to ~/Applications and ~/.local/bin. It does not change the system default terminal.
 
