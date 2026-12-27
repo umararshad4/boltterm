@@ -1,0 +1,76 @@
+namespace jump
+
+// Shell words are literal. Keep quoted spaces and internal slashes intact,
+// but allow the trailing slash added by directory completion.
+priv fn query_terms(words:Vec<str>) -> Vec<str> {
+    let terms:Vec<str>=Vec.with_capacity(words.len())
+    for word in words {
+        let n=word.len()
+        while n>1 && word.byte(n-1)==47 { n-=1 }
+        terms.push(word[0..n].clone())
+    }
+    terms
+}
+
+// Probe both cases of the first byte, then compare in place. A non-ASCII
+// lead byte is matched literally and cannot occur inside another scalar.
+priv fn next_match(data:[u8],term:str,from:u64) -> u64 {
+    if term.len()>data.len()-from { return data.len() }
+    let stop=data.len()-term.len()+1
+    let first=term.byte(0)
+    let other=if (first|32)>=97 && (first|32)<=122 { first^32 } else { first }
+    let i=from
+    while i<stop {
+        let hit=std.bytes.find_byte2(data,i,stop,first,other)
+        if hit==stop { break }
+        if term.len()==1 || std.bytes.eq_ignore_ascii_case(data,hit,hit+term.len(),term) { return hit }
+        i=hit+1
+    }
+    data.len()
+}
+
+// Frequency discounted by age in seconds. A day halves the weight, a week
+// reduces it to one eighth. Bound both inputs before arithmetic.
+priv fn visit_weight(visits:u64,last:u64,now:u64) -> u64 {
+    let count=std.num.clamp(visits,1u64,1000000u64)
+    let age=std.num.min(now-std.num.min(now,last),315360000u64)
+    count*86400000000/(86400+age)
+}
+
+// Match the words in order without overlapping. Earlier words take the
+// first available hit so that later terms have room. For the final word,
+// prefer the basename, then a component boundary and an exact component.
+priv fn match_score(path:str,terms:Vec<str>,visits:u64,last:u64,now:u64) -> u64 {
+    if terms.is_empty() { return visit_weight(visits,last,now) }
+    let data:[u8]=path
+    let at=0u64
+    let parents=0u64
+    for j in 0..terms.len() {
+        let term=terms[j]
+        if term.is_empty() { return 0 }
+        let hit=next_match(data,term,at)
+        if hit==data.len() { return 0 }
+        if j+1<terms.len() {
+            at=hit+term.len()
+            if (hit==0 || data[hit-1]==47) && (at==data.len() || data[at]==47) && parents<15 { parents+=1 }
+            continue
+        }
+        let base=data.len()
+        while base>0 && data[base-1]!=47 { base-=1 }
+        let best=0u64
+        while hit<data.len() {
+            let end=hit+term.len()
+            let quality=if end>base { 4u64 } else { 1u64 }
+            if hit==0 || data[hit-1]==47 {
+                quality+=1
+                if end==data.len() || data[end]==47 { quality+=1 }
+            }
+            best=std.num.max(best,quality)
+            if end>base { break }
+            hit=next_match(data,term,hit+1)
+        }
+        // The maximum visit weight is 10^12, so it only breaks ties.
+        return (best*16+parents)*1000000000000+visit_weight(visits,last,now)
+    }
+    0
+}

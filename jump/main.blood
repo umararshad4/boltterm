@@ -1,0 +1,167 @@
+namespace jump
+
+// One record per successful directory change. The shell can append it in
+// a single built-in write, without launching an executable for ordinary cd.
+@derive(Copy)
+priv struct Visit { last:u64=0, count:u64=0, order:u64=0 }
+@derive(Copy)
+priv struct Match { index:u64, score:u64, last:u64, order:u64 }
+
+priv fn valid_path(path:str) -> bool {
+    if !path.starts_with("/") || path.len()>4096 { return false }
+    for c in path.chars() {
+        if c<32 || (c>=127 && c<160) { return false }
+    }
+    true
+}
+
+priv fn register(mut db:Map<str,Visit>,path:str,last:u64,count:u64,order:u64) {
+    if count==0 || !valid_path(path) { return }
+    let idx=db.ensure_str(path,Visit {})
+    let old=db.values_view()[idx]
+    let entries=db.values_view_mut()
+    entries[idx]=Visit {
+        count:std.num.min(1000000u64,old.count+std.num.min(count,1000000u64)),
+        last:std.num.max(last,old.last),order:if last>=old.last { order } else { old.order }
+    }
+}
+
+priv fn load_visits(raw:str,now:u64) -> Map<str,Visit> {
+    let db:Map<str,Visit>=Map.new()
+    let order=0u64
+    // A concurrent reader may see a partial final record. Only accept
+    // newline-terminated records, even if the truncated prefix exists.
+    let start=0u64
+    while start<raw.len() {
+        let end=raw.find_from("\n",start) ?? break
+        let line=raw[start..end]
+        start=end+1
+        let a=line.find("\t") ?? continue
+        let b=line.find_from("\t",a+1) ?? continue
+        let stamp=std.num.parse_u64(line[0..a]) ?? continue
+        let count=std.num.parse_u64(line[a+1..b]) ?? continue
+        order+=1
+        register(mut db,line[b+1..line.len()],std.num.min(now,stamp),count,order)
+    }
+    db
+}
+
+// Keep a malformed filesystem name or a partial UTF-8 write from making
+// the rest of the journal unreadable. Never guess a replacement path.
+priv fn journal(bytes:std.bytes.Bytes) -> str {
+    if (try bytes.to_str()) is .Ok(text) { return text }
+    let clean=""
+    let data=bytes.view_of()
+    let at=0u64
+    while at<data.len() {
+        let end=std.bytes.find_byte(data,at,data.len(),10)
+        if end==data.len() { break }
+        let start=at
+        at=end+1
+        clean.push(std.text.from_utf8_slice(data[start..at]) ?? continue)
+    }
+    clean
+}
+
+// This is the only migration input. Never open or rewrite zoxide's database.
+// Existing native records take precedence, so imports can safely be repeated.
+priv fn import_scores(mut db:Map<str,Visit>,raw:str,now:u64) {
+    for line in std.text.lines_views(raw) {
+        let sep=line.find(" /") ?? continue
+        let path=line[sep+1..line.len()]
+        let score=std.num.parse_f64(line[0..sep].trim()) ?? continue
+        if !(score>=0.0 && score<=1000000.0) || db.get_view_str(path).is_some() { continue }
+        let count=std.num.min(100u64,1+(score*2.0).to_u64())
+        register(mut db,path,now,count,0)
+    }
+}
+
+priv fn ranked(db:Map<str,Visit>,cwd:str,words:Vec<str>,now:u64) -> Vec<Match> {
+    let terms=query_terms(words)
+    let matches:Vec<Match>=[]
+    let paths=db.keys_view()
+    let visits=db.values_view()
+    for i in 0..db.len() {
+        if paths[i]==cwd { continue }
+        let v=visits[i]
+        let score=match_score(paths[i],terms,v.count,v.last,now)
+        if score!=0 { matches.push(Match {index:i,score:score,last:v.last,order:v.order}) }
+    }
+    matches.sort_by() { a,b =>
+        if a.score>b.score { .Less }
+        else if a.score<b.score { .Greater }
+        else if a.last>b.last { .Less }
+        else if a.last<b.last { .Greater }
+        else if a.order>b.order { .Less }
+        else if a.order<b.order { .Greater }
+        else { .Equal }
+    }
+    matches
+}
+
+// The calling shell holds the shared writer lock until this atomic rename.
+// Keep the high-scoring directories. Avoid statting unrelated network mounts.
+priv fn compact(db:Map<str,Visit>,now:u64) -> str {
+    let rows=ranked(db,"",[],now)
+    let items=db.keys_view()
+    let visits=db.values_view()
+    let out=""
+    let n=0u64
+    let bytes=0u64
+    while n<rows.len() && n<2048 && bytes<262144 {
+        bytes+=items[rows[n].index].len()+32
+        n+=1
+    }
+    // A later line wins same-second ties. Emit the best matches last.
+    while n>0 {
+        n-=1
+        let i=rows[n].index
+        let v=visits[i]
+        out.push("${v.last}\t${v.count}\t${items[i]}\n")
+    }
+    out
+}
+
+priv fn run(args:Vec<str>,state:str,now:u64) -> u8 needs { std.sys.Fs,std.sys.Stdio } fails { std.sys.IoError } {
+    if args.is_empty() || !state.starts_with("/") { return 2 }
+    let root=std.sys.Fs.lstat(state) ?? return 2
+    if !(root.kind is .Dir) || root.mode&18u16!=0 { return 2 }
+    let file="$state/directories.tsv"
+    let raw=if std.sys.Fs.exists(file)? {
+        let st=std.sys.Fs.lstat(file) ?? return 2
+        if !(st.kind is .File) || st.len>4194304 || st.nlink>1 { return 2 }
+        let bytes=std.sys.Fs.read_regular_bounded_nofollow(file,4194304) ?? return 2
+        journal(bytes)
+    } else { "" }
+    let db=load_visits(raw,now)
+    if args[0]=="compact" || args[0]=="import" {
+        if args[0]=="import" {
+            let input=std.sys.Stdio.read_all_bytes(4194304)?
+            import_scores(mut db,input.to_str() ?? return 2,now)
+        }
+        std.sys.Fs.write_atomic(file,compact(db,now))?
+        return 0
+    }
+    let list=args[0]=="list"
+    if args.len()<2 || (!list && (args[0]!="query" || args.len()<3)) { return 2 }
+    let rows=ranked(db,args[1],args.slice(2,args.len()),now)
+    let paths=db.keys_view()
+    let out=""
+    for row in rows {
+        let path=paths[row.index]
+        let st=std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) ?? continue
+        if !(st.kind is .Dir) { continue }
+        out.push(path)
+        out.push("\n")
+        if !list { break }
+    }
+    if out.is_empty() { return 1 }
+    std.sys.Stdio.write_out(out)?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Clock } fails { std.sys.IoError } {
+    let state=std.sys.Env.var("BOLTTERM_STATE") ?? return 2
+    let now=(std.sys.Clock.wall().ns/1000000000).to_u64()
+    run(std.os.args(),state,now)?
+}

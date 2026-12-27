@@ -1,0 +1,51 @@
+namespace jump
+
+test "journal merges visits and ignores malformed and incomplete records" {
+    let bytes=std.bytes.Bytes.new()
+    bytes.push_str("42\t1\t/a dir\ninvalid\n1\t2\t/a dir\n99\t1\trelative\n")
+    bytes.push_bytes([49u8,9,49,9,47,255,10])
+    bytes.push_str("100\t4\t/中文\n1\t1\t/contains\tcontrol\n1\t1\t/truncated")
+    let db=load_visits(journal(bytes),80)
+    assert db.len()==2
+    let first=db.get("/a dir")?
+    assert first.last==42 && first.count==3
+    assert db.get("/中文")?.last==80
+    assert !valid_path("/tmp/\x1b[2J")
+    assert !valid_path("/tmp/line\nbreak")
+}
+
+test "zoxide score import is idempotent and keeps native history" {
+    let db=load_visits("3\t9\t/work/a\n",99)
+    for _ in 0..2 {
+        import_scores(mut db,"  12.5 /work/a\n  3.0 /work/b b\n 0.1 /work/$24\n 1.0 relative\n -2.0 /bad\n",99)
+    }
+    assert db.len()==3
+    assert db.get("/work/a")?.count==9 && db.get("/work/a")?.last==3
+    assert db.get("/work/b b")?.count==7
+    assert db.get("/work/$24")?.count==1
+}
+
+test "ranking excludes cwd and preserves same-second visit order across compaction" {
+    let visits="15\t1\t/a/tool\n15\t1\t/b/tool\n15\t8\t/c/tool\n"
+    let db=load_visits(visits,15)
+    let later=load_visits(compact(db,15),15)
+    let found=ranked(later,"/c/tool",["tool"],15)
+    assert found.len()==2
+    assert later.keys_view()[found[0].index]=="/b/tool"
+    assert later.keys_view()[found[1].index]=="/a/tool"
+    assert later.get("/c/tool")?.count==8
+}
+
+test "bounded compaction retains high scoring directories and caps counters" {
+    let db:Map<str,Visit>=Map.new()
+    for i in 0..3000u64 {
+        register(mut db,"/work/component-$i",100,i+1,i)
+    }
+    register(mut db,"/work/component-100",50,std.u64.MAX,3001)
+    let packed=compact(db,100)
+    let recovered=load_visits(packed,100)
+    assert recovered.len()==2048
+    assert recovered.get("/work/component-100")?.count==1000000
+    assert recovered.get("/work/component-2999")?.count==3000
+    assert recovered.get_view_str("/work/component-0").is_none()
+}

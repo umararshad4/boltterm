@@ -1,0 +1,49 @@
+namespace jump
+
+test "ordered literal keywords preserve spaces, Unicode, and partial subpaths" {
+    let words=query_terms(["ReAl","界 project","BoLt/"])
+    assert match_score("/Real-World/界 Project/BoltTerm",words,1,1,1)>0
+    assert match_score("/界 project/real/bolt",words,1,1,1)==0
+    assert match_score("/real/界_project/bolt",words,1,1,1)==0
+    let sub=query_terms(["work/My App///"])
+    assert match_score("/dev/Work/My App Builder",sub,1,1,1)>0
+    assert match_score("/dev/work/other/my app",sub,1,1,1)==0
+    assert match_score("/tmp/x",["x","x"],1,1,1)==0
+    assert match_score("/tmp/x",[""],1,1,1)==0
+    assert match_score("/tmp/x",["."],1,1,1)==0
+    assert match_score("/tmp/a[b]*",["[b]*"],1,1,1)>0
+}
+
+test "basename and full path components outrank incidental matches" {
+    let q=query_terms(["bolt"])
+    let exact=match_score("/dev/Bolt",q,1,1,1)
+    let prefix=match_score("/dev/boltterm",q,1,1,1)
+    let part=match_score("/dev/mybolt",q,1,1,1)
+    let parent=match_score("/dev/bolt/test",q,std.u64.MAX,1,1)
+    assert exact>prefix && prefix>part && part>parent
+    assert match_score("/bolt/bolt",q,1,1,1)==exact
+    assert match_score("/dev/bolt/mybolt/bolt",q,1,1,1)==exact
+    let multi=query_terms(["work","tools"])
+    assert match_score("/work/tools",multi,1,1,1)>match_score("/workspace/tools",multi,1,1,1)
+}
+
+test "recent frequent visits break ties without overflow" {
+    let q=query_terms(["src"])
+    let today=864000u64
+    let recent=match_score("/a/src",q,2,today,today)
+    assert recent>match_score("/b/src",q,2,today-1,today)
+    assert recent<match_score("/b/src",q,3,today,today)
+    assert recent>match_score("/b/src",q,8,today-604800,today)
+    assert match_score("/a",[],0,0,std.u64.MAX)>0
+    assert match_score("/a/src",q,std.u64.MAX,std.u64.MAX,0)>recent
+    assert match_score("/a",[],6,0,0)>match_score("/b",[],1,0,0)
+}
+
+test "ranking a prepared query needs no heap storage per candidate" {
+    let q=query_terms(["code","Project Descriptions With Spaces"])
+    let path="/Users/developer/My Code/Workspace/Example Project Descriptions With Spaces"
+    let before=std.perf.heap_allocs()
+    assert match_score(path,q,2,1,1)>0
+    assert match_score("/code/test",q,2,1,1)==0
+    assert std.perf.heap_allocs()==before
+}
