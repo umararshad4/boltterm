@@ -37,3 +37,17 @@ test "last command excludes prompts, controls, soft wraps, running jobs and stal
     feed(mut s,"\x1b]133;A\x07")
     assert last_output(s)==""
 }
+
+test "prompt boundaries survive zsh clearing to the end at column zero, together or split" {
+    let input=" \r\x1b]133;A\x07\r\x1b[0m\x1b[J$ run\r\n\x1b]133;C\x07\x1b[Kanswer\r\n%   \r \r\x1b]133;D;0\x07\x1b]133;A\x07\r\x1b[0m\x1b[27m\x1b[24m\x1b[J$ "
+    let bytes:[u8]=input
+    for i in 0..bytes.len()+1 {
+        let s=screen(80,6,10)
+        feed(mut s,bytes[0..i])
+        feed(mut s,bytes[i..bytes.len()])
+        assert s.prompt_count==2 && s.g.lines[0].prompt && s.g.lines[2].prompt
+        assert last_output(s)=="answer"
+        feed(mut s,"\x1b[2J")
+        assert !s.g.lines[0].prompt && !s.g.lines[2].prompt && last_output(s)==""
+    }
+}
