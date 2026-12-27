@@ -1,0 +1,1168 @@
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2448000
+            25985024  maximum resident set size
+            20578832  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 1630292
+            12730368  maximum resident set size
+             7258664  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 4457709
+            19611648  maximum resident set size
+            14139944  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 3973584
+            19693568  maximum resident set size
+            14221864  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 12534833
+            28704768  maximum resident set size
+            23216680  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 49414333
+           138493952  maximum resident set size
+           132809304  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 34771167
+           129548288  maximum resident set size
+           123880000  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 11100 allocations 88 live 76 bytes 47803392
+           112771072  maximum resident set size
+           102974136  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 6927 allocations 71 live 61 bytes 27874560
+            71286784  maximum resident set size
+            61457032  peak memory footprint
+8000000 bytes 2886 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 12760 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 11 µs · p95 24 µs · p99 102 µs · allocs 0 copies 0 rows 100
+counters · p50 522 µs · p95 796 µs · p99 985 µs · allocs 0 copies 0 rows 3000
+logs · p50 1680 µs · p95 2590 µs · p99 2945 µs · allocs 0 copies 0 rows 3000
+dense · p50 1839 µs · p95 2554 µs · p99 2804 µs · allocs 0 copies 0 rows 3000
+            58408960  maximum resident set size
+            48005816  peak memory footprint
+scenario resize
+124 to 112 columns · median 289 µs · max 589 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 2767 µs · max 4241 µs · allocations 20064 · bytes 3937616
+            19628032  maximum resident set size
+            14025232  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 121 µs · oldest 197 µs · copy 960720 bytes 122 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 162 µs · oldest 221 µs · copy 960720 bytes 125 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 3457 µs · oldest 2871 µs · copy 1000840 bytes 1783 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2428 µs · oldest 2585 µs · copy 1000845 bytes 1998 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 221 µs · oldest 92 µs · copy 960725 bytes 506 µs · miss allocations 0
+            42369024  maximum resident set size
+            36667920  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 19000 ns p95 34542 ns p99 51750 ns total 597
+30 rows 0.25 step p50 750 ns p95 29000 ns p99 57583 ns total 147
+30 rows 3.0 step p50 55688 ns p95 114958 ns p99 178042 ns total 1797
+75 rows 1.0 step p50 20625 ns p95 55084 ns p99 85709 ns total 597
+75 rows 0.25 step p50 1083 ns p95 36875 ns p99 65167 ns total 147
+75 rows 3.0 step p50 60667 ns p95 142833 ns p99 215375 ns total 1797
+            77873152  maximum resident set size
+            67928736  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 835 µs · p95 5030 µs
+           117456896  maximum resident set size
+            49382456  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 76666
+             7864320  maximum resident set size
+             2408952  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 667875
+             9207808  maximum resident set size
+             3703288  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 2745583
+            14188544  maximum resident set size
+             8684024  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 3619167
+            17006592  maximum resident set size
+            11485712  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 9665208
+            20725760  maximum resident set size
+            15188472  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 15697791
+            25247744  maximum resident set size
+            19710504  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 35572667
+            70795264  maximum resident set size
+            65143312  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 4880 allocations 87 live 75 bytes 13708800
+            45531136  maximum resident set size
+            35668640  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 8875 allocations 70 live 60 bytes 27417600
+            70795264  maximum resident set size
+            60949152  peak memory footprint
+8000000 bytes 2887 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11983 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 12 µs · p99 18 µs · allocs 0 copies 0 rows 100
+counters · p50 539 µs · p95 1373 µs · p99 1643 µs · allocs 0 copies 0 rows 3000
+logs · p50 1756 µs · p95 2548 µs · p99 2867 µs · allocs 0 copies 0 rows 3000
+dense · p50 2005 µs · p95 3692 µs · p99 4250 µs · allocs 0 copies 0 rows 3000
+            68927488  maximum resident set size
+            58507936  peak memory footprint
+scenario resize
+124 to 112 columns · median 35 µs · max 42 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 418 µs · max 1069 µs · allocations 5 · bytes 6152
+            12353536  maximum resident set size
+             6767120  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 124 µs · oldest 203 µs · copy 960720 bytes 124 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 157 µs · oldest 227 µs · copy 960720 bytes 138 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 136 µs · oldest 228 µs · copy 1000840 bytes 653 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 74 µs · oldest 67 µs · copy 1000845 bytes 886 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 53 µs · oldest 45 µs · copy 960725 bytes 501 µs · miss allocations 0
+            13205504  maximum resident set size
+             7553552  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 6542 ns p95 32833 ns p99 44958 ns total 597
+30 rows 0.25 step p50 708 ns p95 6083 ns p99 12000 ns total 147
+30 rows 3.0 step p50 17375 ns p95 67791 ns p99 139583 ns total 1797
+75 rows 1.0 step p50 9208 ns p95 40041 ns p99 58375 ns total 597
+75 rows 0.25 step p50 959 ns p95 9208 ns p99 27583 ns total 147
+75 rows 3.0 step p50 20083 ns p95 56375 ns p99 88625 ns total 1797
+            36175872  maximum resident set size
+            26280632  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 447 µs · p95 681 µs
+           117964800  maximum resident set size
+            46351416  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 56542
+             7831552  maximum resident set size
+             2376184  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 770166
+             9224192  maximum resident set size
+             3719672  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 2544083
+            14155776  maximum resident set size
+             8651256  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 3866583
+            17498112  maximum resident set size
+            11977232  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 8612125
+            20742144  maximum resident set size
+            15204856  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 14777291
+            25264128  maximum resident set size
+            19710480  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 30420917
+            71319552  maximum resident set size
+            65667600  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 4111 allocations 87 live 75 bytes 13708800
+            45449216  maximum resident set size
+            35586720  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 8447 allocations 70 live 60 bytes 27417600
+            70860800  maximum resident set size
+            60998304  peak memory footprint
+8000000 bytes 3046 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11461 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 21 µs · p99 22 µs · allocs 0 copies 0 rows 100
+counters · p50 541 µs · p95 1326 µs · p99 2154 µs · allocs 0 copies 0 rows 3000
+logs · p50 2064 µs · p95 5105 µs · p99 8413 µs · allocs 0 copies 0 rows 3000
+dense · p50 1725 µs · p95 2196 µs · p99 3490 µs · allocs 0 copies 0 rows 3000
+            64913408  maximum resident set size
+            54477472  peak memory footprint
+scenario resize
+124 to 112 columns · median 36 µs · max 48 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 367 µs · max 585 µs · allocations 5 · bytes 6152
+            11108352  maximum resident set size
+             5505552  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 124 µs · oldest 200 µs · copy 960720 bytes 121 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 124 µs · oldest 201 µs · copy 960720 bytes 123 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 134 µs · oldest 201 µs · copy 1000840 bytes 552 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 64 µs · oldest 58 µs · copy 1000845 bytes 549 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 48 µs · oldest 43 µs · copy 960725 bytes 386 µs · miss allocations 0
+            13156352  maximum resident set size
+             7504400  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 7395 ns p95 40709 ns p99 73333 ns total 597
+30 rows 0.25 step p50 875 ns p95 23166 ns p99 73125 ns total 147
+30 rows 3.0 step p50 16791 ns p95 43375 ns p99 71834 ns total 1797
+75 rows 1.0 step p50 8854 ns p95 33875 ns p99 55667 ns total 597
+75 rows 0.25 step p50 959 ns p95 7750 ns p99 17375 ns total 147
+75 rows 3.0 step p50 21459 ns p95 62167 ns p99 111958 ns total 1797
+            36208640  maximum resident set size
+            26313400  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 429 µs · p95 611 µs
+           117587968  maximum resident set size
+            46187576  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2356833
+            26017792  maximum resident set size
+            20611600  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 932125
+            12746752  maximum resident set size
+             7275048  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 2953417
+            19611648  maximum resident set size
+            14123536  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 3339958
+            19677184  maximum resident set size
+            14189072  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 11042708
+            28704768  maximum resident set size
+            23216680  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 43575000
+           138526720  maximum resident set size
+           132825664  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 33086750
+           129417216  maximum resident set size
+           123748928  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 10649 allocations 88 live 76 bytes 47803392
+           112787456  maximum resident set size
+           102990520  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 6582 allocations 71 live 61 bytes 27874560
+            71319552  maximum resident set size
+            61506208  peak memory footprint
+8000000 bytes 3290 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 23720 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 25 µs · p99 44 µs · allocs 0 copies 0 rows 100
+counters · p50 838 µs · p95 1581 µs · p99 2132 µs · allocs 0 copies 0 rows 3000
+logs · p50 1925 µs · p95 3179 µs · p99 3700 µs · allocs 0 copies 0 rows 3000
+dense · p50 1898 µs · p95 3068 µs · p99 3884 µs · allocs 0 copies 0 rows 3000
+            60981248  maximum resident set size
+            50594488  peak memory footprint
+scenario resize
+124 to 112 columns · median 271 µs · max 1010 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 2351 µs · max 7803 µs · allocations 20064 · bytes 3937616
+            17137664  maximum resident set size
+            11534864  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 182 µs · oldest 338 µs · copy 960720 bytes 159 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 363 µs · oldest 380 µs · copy 960720 bytes 205 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 6674 µs · oldest 6978 µs · copy 1000840 bytes 3174 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 3940 µs · oldest 4364 µs · copy 1000845 bytes 3170 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 169 µs · oldest 48 µs · copy 960725 bytes 750 µs · miss allocations 0
+            43925504  maximum resident set size
+            38339088  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 20375 ns p95 92250 ns p99 169917 ns total 597
+30 rows 0.25 step p50 917 ns p95 40958 ns p99 78208 ns total 147
+30 rows 3.0 step p50 72874 ns p95 278875 ns p99 769750 ns total 1797
+75 rows 1.0 step p50 36000 ns p95 247416 ns p99 913000 ns total 597
+75 rows 0.25 step p50 1292 ns p95 71917 ns p99 414709 ns total 147
+75 rows 3.0 step p50 86438 ns p95 286541 ns p99 537958 ns total 1797
+            96550912  maximum resident set size
+            86704848  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 694 µs · p95 3276 µs
+           113983488  maximum resident set size
+            50398264  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 127000
+             7831552  maximum resident set size
+             2376184  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 636250
+             9207808  maximum resident set size
+             3703288  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 5167209
+            13647872  maximum resident set size
+             8143352  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 4520417
+            17530880  maximum resident set size
+            12010000  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 14225208
+            20234240  maximum resident set size
+            14696952  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 23404583
+            25264128  maximum resident set size
+            19710480  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 45482542
+            71286784  maximum resident set size
+            65634832  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 5854 allocations 87 live 75 bytes 13708800
+            45449216  maximum resident set size
+            35603104  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 16509 allocations 70 live 60 bytes 27417600
+            70729728  maximum resident set size
+            60900024  peak memory footprint
+8000000 bytes 5729 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 14870 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 10 µs · p95 18 µs · p99 20 µs · allocs 0 copies 0 rows 100
+counters · p50 543 µs · p95 962 µs · p99 1563 µs · allocs 0 copies 0 rows 3000
+logs · p50 1861 µs · p95 3396 µs · p99 4195 µs · allocs 0 copies 0 rows 3000
+dense · p50 1697 µs · p95 2397 µs · p99 2867 µs · allocs 0 copies 0 rows 3000
+            60702720  maximum resident set size
+            50283192  peak memory footprint
+scenario resize
+124 to 112 columns · median 38 µs · max 70 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 399 µs · max 687 µs · allocations 5 · bytes 6152
+            11059200  maximum resident set size
+             5472784  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 122 µs · oldest 201 µs · copy 960720 bytes 118 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 122 µs · oldest 197 µs · copy 960720 bytes 123 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 132 µs · oldest 199 µs · copy 1000840 bytes 534 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 58 µs · oldest 56 µs · copy 1000845 bytes 524 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 41 µs · oldest 40 µs · copy 960725 bytes 338 µs · miss allocations 0
+            12140544  maximum resident set size
+             6488592  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 6125 ns p95 11500 ns p99 28125 ns total 597
+30 rows 0.25 step p50 917 ns p95 6916 ns p99 7833 ns total 147
+30 rows 3.0 step p50 17291 ns p95 25875 ns p99 45042 ns total 1797
+75 rows 1.0 step p50 8500 ns p95 31042 ns p99 68000 ns total 597
+75 rows 0.25 step p50 958 ns p95 6125 ns p99 6708 ns total 147
+75 rows 3.0 step p50 19062 ns p95 36375 ns p99 57416 ns total 1797
+            31965184  maximum resident set size
+            22069944  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 398 µs · p95 900 µs
+           117981184  maximum resident set size
+            46597152  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2111041
+            26017792  maximum resident set size
+            20611600  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 1069750
+            12730368  maximum resident set size
+             7258664  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 2706917
+            19578880  maximum resident set size
+            14090768  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 2905916
+            19677184  maximum resident set size
+            14189072  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 8923959
+            28704768  maximum resident set size
+            23216680  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 28719625
+           138510336  maximum resident set size
+           132809280  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 32974416
+           129531904  maximum resident set size
+           123863616  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 12225 allocations 88 live 76 bytes 47803392
+           112721920  maximum resident set size
+           102924984  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 7195 allocations 71 live 61 bytes 27874560
+            71335936  maximum resident set size
+            61506208  peak memory footprint
+8000000 bytes 2821 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 12222 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 19 µs · p99 21 µs · allocs 0 copies 0 rows 100
+counters · p50 555 µs · p95 874 µs · p99 1176 µs · allocs 0 copies 0 rows 3000
+logs · p50 1548 µs · p95 2120 µs · p99 2439 µs · allocs 0 copies 0 rows 3000
+dense · p50 1551 µs · p95 1821 µs · p99 1871 µs · allocs 0 copies 0 rows 3000
+            54771712  maximum resident set size
+            44368568  peak memory footprint
+scenario resize
+124 to 112 columns · median 200 µs · max 211 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1319 µs · max 1627 µs · allocations 20064 · bytes 3937616
+            17154048  maximum resident set size
+            11551248  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 116 µs · oldest 190 µs · copy 960720 bytes 117 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 132 µs · oldest 201 µs · copy 960720 bytes 117 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 1942 µs · oldest 2525 µs · copy 1000840 bytes 1533 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 1854 µs · oldest 2164 µs · copy 1000845 bytes 1591 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 50 µs · oldest 39 µs · copy 960725 bytes 333 µs · miss allocations 0
+            42893312  maximum resident set size
+            37224976  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 16750 ns p95 23375 ns p99 33542 ns total 597
+30 rows 0.25 step p50 708 ns p95 18625 ns p99 31959 ns total 147
+30 rows 3.0 step p50 54395 ns p95 130625 ns p99 227958 ns total 1797
+75 rows 1.0 step p50 20604 ns p95 65541 ns p99 126875 ns total 597
+75 rows 0.25 step p50 1000 ns p95 25250 ns p99 79416 ns total 147
+75 rows 3.0 step p50 55604 ns p95 134958 ns p99 183666 ns total 1797
+            83066880  maximum resident set size
+            73155256  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 422 µs · p95 524 µs
+           119865344  maximum resident set size
+            48923704  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2531792
+            26001408  maximum resident set size
+            20595216  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 2353583
+            12861440  maximum resident set size
+             7389736  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 3646708
+            19595264  maximum resident set size
+            14107152  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 8152625
+            19578880  maximum resident set size
+            14107176  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 18164791
+            28721152  maximum resident set size
+            23233064  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 80882291
+           138510336  maximum resident set size
+           132809280  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 49754625
+           129417216  maximum resident set size
+           123748928  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 19126 allocations 88 live 76 bytes 47803392
+           112705536  maximum resident set size
+           102925008  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 20780 allocations 71 live 61 bytes 27874560
+            71319552  maximum resident set size
+            61522616  peak memory footprint
+8000000 bytes 6232 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 21450 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 10 µs · p95 32 µs · p99 97 µs · allocs 0 copies 0 rows 100
+counters · p50 780 µs · p95 1598 µs · p99 1983 µs · allocs 0 copies 0 rows 3000
+logs · p50 2155 µs · p95 3219 µs · p99 3585 µs · allocs 0 copies 0 rows 3000
+dense · p50 2244 µs · p95 3315 µs · p99 4272 µs · allocs 0 copies 0 rows 3000
+            73498624  maximum resident set size
+            63111888  peak memory footprint
+scenario resize
+124 to 112 columns · median 260 µs · max 688 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1493 µs · max 2580 µs · allocations 20064 · bytes 3937616
+            18399232  maximum resident set size
+            12812840  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 127 µs · oldest 207 µs · copy 960720 bytes 127 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 159 µs · oldest 237 µs · copy 960720 bytes 131 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 2451 µs · oldest 2918 µs · copy 1000840 bytes 1804 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2311 µs · oldest 2579 µs · copy 1000845 bytes 1885 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 85 µs · oldest 42 µs · copy 960725 bytes 382 µs · miss allocations 0
+            42401792  maximum resident set size
+            35701264  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 21500 ns p95 83916 ns p99 182833 ns total 597
+30 rows 0.25 step p50 875 ns p95 40875 ns p99 79666 ns total 147
+30 rows 3.0 step p50 62500 ns p95 166041 ns p99 232375 ns total 1797
+75 rows 1.0 step p50 20854 ns p95 83917 ns p99 137958 ns total 597
+75 rows 0.25 step p50 1000 ns p95 20667 ns p99 52708 ns total 147
+75 rows 3.0 step p50 69208 ns p95 214375 ns p99 337750 ns total 1797
+            87900160  maximum resident set size
+            78004944  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 550 µs · p95 792 µs
+           120324096  maximum resident set size
+            49415224  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 95000
+             7831552  maximum resident set size
+             2376184  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 488542
+             9207808  maximum resident set size
+             3703288  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 2289875
+            14172160  maximum resident set size
+             8667640  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 3206750
+            17498112  maximum resident set size
+            11977232  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 8577458
+            20709376  maximum resident set size
+            15172088  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 14265834
+            25264128  maximum resident set size
+            19726888  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 27555166
+            71303168  maximum resident set size
+            65651216  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 3729 allocations 87 live 75 bytes 13708800
+            45416448  maximum resident set size
+            35537544  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 6700 allocations 70 live 60 bytes 27417600
+            70729728  maximum resident set size
+            60867232  peak memory footprint
+8000000 bytes 2521 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11385 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 10 µs · p99 23 µs · allocs 0 copies 0 rows 100
+counters · p50 414 µs · p95 508 µs · p99 573 µs · allocs 0 copies 0 rows 3000
+logs · p50 1577 µs · p95 1928 µs · p99 2454 µs · allocs 0 copies 0 rows 3000
+dense · p50 1872 µs · p95 3013 µs · p99 3490 µs · allocs 0 copies 0 rows 3000
+            57688064  maximum resident set size
+            47252128  peak memory footprint
+scenario resize
+124 to 112 columns · median 37 µs · max 79 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 389 µs · max 687 µs · allocations 5 · bytes 6152
+            12304384  maximum resident set size
+             6701584  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 125 µs · oldest 202 µs · copy 960720 bytes 120 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 124 µs · oldest 201 µs · copy 960720 bytes 135 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 135 µs · oldest 203 µs · copy 1000840 bytes 563 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 64 µs · oldest 57 µs · copy 1000845 bytes 551 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 46 µs · oldest 42 µs · copy 960725 bytes 343 µs · miss allocations 0
+            12140544  maximum resident set size
+             6488592  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 6208 ns p95 13250 ns p99 25458 ns total 597
+30 rows 0.25 step p50 708 ns p95 6583 ns p99 16667 ns total 147
+30 rows 3.0 step p50 15250 ns p95 21167 ns p99 39041 ns total 1797
+75 rows 1.0 step p50 7083 ns p95 13542 ns p99 32792 ns total 597
+75 rows 0.25 step p50 959 ns p95 6625 ns p99 7875 ns total 147
+75 rows 3.0 step p50 19167 ns p95 34458 ns p99 62334 ns total 1797
+            31621120  maximum resident set size
+            21725856  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 474 µs · p95 706 µs
+           118521856  maximum resident set size
+            46892088  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2235042
+            26001408  maximum resident set size
+            20595216  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 978375
+            12746752  maximum resident set size
+             7275048  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 2882125
+            19611648  maximum resident set size
+            14123536  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 3164417
+            19693568  maximum resident set size
+            14205456  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 8236833
+            28688384  maximum resident set size
+            23200296  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 27212083
+           138526720  maximum resident set size
+           132825664  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 30661625
+           129548288  maximum resident set size
+           123880000  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 10565 allocations 88 live 76 bytes 47803392
+           112721920  maximum resident set size
+           102941368  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 6555 allocations 71 live 61 bytes 27874560
+            71303168  maximum resident set size
+            61489824  peak memory footprint
+8000000 bytes 2592 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11994 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 8 µs · p95 9 µs · p99 10 µs · allocs 0 copies 0 rows 100
+counters · p50 515 µs · p95 588 µs · p99 710 µs · allocs 0 copies 0 rows 3000
+logs · p50 1620 µs · p95 2153 µs · p99 2989 µs · allocs 0 copies 0 rows 3000
+dense · p50 2148 µs · p95 3768 µs · p99 4320 µs · allocs 0 copies 0 rows 3000
+            69304320  maximum resident set size
+            58901176  peak memory footprint
+scenario resize
+124 to 112 columns · median 224 µs · max 284 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1726 µs · max 2872 µs · allocations 20064 · bytes 3937616
+            18399232  maximum resident set size
+            12812840  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 124 µs · oldest 201 µs · copy 960720 bytes 128 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 155 µs · oldest 227 µs · copy 960720 bytes 128 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 2259 µs · oldest 2664 µs · copy 1000840 bytes 1613 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2195 µs · oldest 2523 µs · copy 1000845 bytes 1844 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 66 µs · oldest 42 µs · copy 960725 bytes 361 µs · miss allocations 0
+            42893312  maximum resident set size
+            37257744  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 23083 ns p95 80583 ns p99 138917 ns total 597
+30 rows 0.25 step p50 750 ns p95 28542 ns p99 58958 ns total 147
+30 rows 3.0 step p50 82417 ns p95 274042 ns p99 389250 ns total 1797
+75 rows 1.0 step p50 33729 ns p95 141542 ns p99 220666 ns total 597
+75 rows 0.25 step p50 1000 ns p95 21792 ns p99 42042 ns total 147
+75 rows 3.0 step p50 62687 ns p95 220125 ns p99 367125 ns total 1797
+            88244224  maximum resident set size
+            78349008  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 414 µs · p95 740 µs
+           119783424  maximum resident set size
+            48776248  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 56000
+             7831552  maximum resident set size
+             2376184  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 540958
+             9207808  maximum resident set size
+             3703288  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 2122000
+            14172160  maximum resident set size
+             8667640  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 2883125
+            17498112  maximum resident set size
+            11977232  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 7815541
+            20725760  maximum resident set size
+            15188472  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 13754125
+            25231360  maximum resident set size
+            19694120  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 30969083
+            71286784  maximum resident set size
+            65634832  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 3760 allocations 87 live 75 bytes 13708800
+            45400064  maximum resident set size
+            35537544  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 6817 allocations 70 live 60 bytes 27417600
+            70713344  maximum resident set size
+            60883640  peak memory footprint
+8000000 bytes 2515 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11822 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 10 µs · p95 12 µs · p99 25 µs · allocs 0 copies 0 rows 100
+counters · p50 445 µs · p95 825 µs · p99 1100 µs · allocs 0 copies 0 rows 3000
+logs · p50 1822 µs · p95 2589 µs · p99 3170 µs · allocs 0 copies 0 rows 3000
+dense · p50 1939 µs · p95 3789 µs · p99 4545 µs · allocs 0 copies 0 rows 3000
+            64716800  maximum resident set size
+            54313656  peak memory footprint
+scenario resize
+124 to 112 columns · median 39 µs · max 85 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 420 µs · max 662 µs · allocations 5 · bytes 6152
+            11091968  maximum resident set size
+             5489168  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 125 µs · oldest 202 µs · copy 960720 bytes 121 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 123 µs · oldest 200 µs · copy 960720 bytes 123 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 135 µs · oldest 200 µs · copy 1000840 bytes 544 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 59 µs · oldest 55 µs · copy 1000845 bytes 541 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 44 µs · oldest 42 µs · copy 960725 bytes 342 µs · miss allocations 0
+            12140544  maximum resident set size
+             6488592  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 6125 ns p95 9125 ns p99 13334 ns total 597
+30 rows 0.25 step p50 709 ns p95 10792 ns p99 25334 ns total 147
+30 rows 3.0 step p50 16542 ns p95 23000 ns p99 38542 ns total 1797
+75 rows 1.0 step p50 7959 ns p95 23584 ns p99 50084 ns total 597
+75 rows 0.25 step p50 958 ns p95 6958 ns p99 9708 ns total 147
+75 rows 3.0 step p50 21167 ns p95 39416 ns p99 62708 ns total 1797
+            31866880  maximum resident set size
+            21955232  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 1527 µs · p95 20013 µs
+           118013952  maximum resident set size
+            46400544  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 59292
+             7831552  maximum resident set size
+             2376184  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 494250
+             9207808  maximum resident set size
+             3703288  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 2085541
+            14155776  maximum resident set size
+             8651256  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 3375000
+            17498112  maximum resident set size
+            11977232  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 7975792
+            20709376  maximum resident set size
+            15172088  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 13495208
+            25247744  maximum resident set size
+            19710504  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 28955083
+            71286784  maximum resident set size
+            65634832  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 3891 allocations 87 live 75 bytes 13708800
+            45416448  maximum resident set size
+            35570336  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 9339 allocations 70 live 60 bytes 27417600
+            70746112  maximum resident set size
+            60900000  peak memory footprint
+8000000 bytes 3014 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 15774 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 9 µs · p99 10 µs · allocs 0 copies 0 rows 100
+counters · p50 549 µs · p95 1762 µs · p99 1974 µs · allocs 0 copies 0 rows 3000
+logs · p50 1617 µs · p95 2126 µs · p99 2274 µs · allocs 0 copies 0 rows 3000
+dense · p50 1562 µs · p95 1830 µs · p99 2029 µs · allocs 0 copies 0 rows 3000
+            68993024  maximum resident set size
+            58573496  peak memory footprint
+scenario resize
+124 to 112 columns · median 36 µs · max 92 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 367 µs · max 556 µs · allocations 5 · bytes 6152
+            11108352  maximum resident set size
+             5505552  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 125 µs · oldest 201 µs · copy 960720 bytes 122 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 124 µs · oldest 200 µs · copy 960720 bytes 124 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 214 µs · oldest 293 µs · copy 1000840 bytes 595 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 72 µs · oldest 62 µs · copy 1000845 bytes 612 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 43 µs · oldest 41 µs · copy 960725 bytes 339 µs · miss allocations 0
+            13369344  maximum resident set size
+             7717392  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 5875 ns p95 11834 ns p99 29459 ns total 597
+30 rows 0.25 step p50 667 ns p95 10333 ns p99 17917 ns total 147
+30 rows 3.0 step p50 15000 ns p95 22000 ns p99 32208 ns total 1797
+75 rows 1.0 step p50 7125 ns p95 16334 ns p99 27959 ns total 597
+75 rows 0.25 step p50 917 ns p95 6583 ns p99 10458 ns total 147
+75 rows 3.0 step p50 18250 ns p95 32791 ns p99 48917 ns total 1797
+            31801344  maximum resident set size
+            21922512  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 370 µs · p95 541 µs
+           117899264  maximum resident set size
+            46285880  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2218750
+            26001408  maximum resident set size
+            20595216  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 1109000
+            12730368  maximum resident set size
+             7258664  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 2818167
+            19578880  maximum resident set size
+            14090768  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 2923667
+            19677184  maximum resident set size
+            14189072  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 7954625
+            28688384  maximum resident set size
+            23200296  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 26029041
+           138493952  maximum resident set size
+           132792896  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 29534875
+           129531904  maximum resident set size
+           123863616  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 10009 allocations 88 live 76 bytes 47803392
+           112705536  maximum resident set size
+           102925008  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 6976 allocations 71 live 61 bytes 27874560
+            71286784  maximum resident set size
+            61489824  peak memory footprint
+8000000 bytes 2729 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11890 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 11 µs · p99 11 µs · allocs 0 copies 0 rows 100
+counters · p50 494 µs · p95 559 µs · p99 626 µs · allocs 0 copies 0 rows 3000
+logs · p50 1468 µs · p95 1626 µs · p99 1964 µs · allocs 0 copies 0 rows 3000
+dense · p50 1523 µs · p95 1735 µs · p99 1790 µs · allocs 0 copies 0 rows 3000
+            52592640  maximum resident set size
+            42205904  peak memory footprint
+scenario resize
+124 to 112 columns · median 203 µs · max 208 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1436 µs · max 1793 µs · allocations 20064 · bytes 3937616
+            17137664  maximum resident set size
+            11534864  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 126 µs · oldest 238 µs · copy 960720 bytes 123 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 170 µs · oldest 211 µs · copy 960720 bytes 122 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 2156 µs · oldest 2648 µs · copy 1000840 bytes 1605 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 1830 µs · oldest 2179 µs · copy 1000845 bytes 1432 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 36 µs · oldest 36 µs · copy 960725 bytes 312 µs · miss allocations 0
+            45121536  maximum resident set size
+            39453200  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 15041 ns p95 18709 ns p99 22750 ns total 597
+30 rows 0.25 step p50 667 ns p95 15000 ns p99 15708 ns total 147
+30 rows 3.0 step p50 43792 ns p95 49583 ns p99 55166 ns total 1797
+75 rows 1.0 step p50 16209 ns p95 21583 ns p99 33083 ns total 597
+75 rows 0.25 step p50 916 ns p95 15542 ns p99 16625 ns total 147
+75 rows 3.0 step p50 45916 ns p95 56959 ns p99 67666 ns total 1797
+            71647232  maximum resident set size
+            61735608  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 396 µs · p95 607 µs
+           119947264  maximum resident set size
+            49005624  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 65792
+             7831552  maximum resident set size
+             2376184  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 799750
+             9224192  maximum resident set size
+             3719672  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 8280625
+            13680640  maximum resident set size
+             8176120  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 5298875
+            16990208  maximum resident set size
+            11469328  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 9449542
+            20725760  maximum resident set size
+            15188472  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 17859583
+            25247744  maximum resident set size
+            19710504  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 32007292
+            71303168  maximum resident set size
+            65651216  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 3778 allocations 87 live 75 bytes 13708800
+            45449216  maximum resident set size
+            35603104  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 8069 allocations 70 live 60 bytes 27417600
+            70811648  maximum resident set size
+            60949152  peak memory footprint
+8000000 bytes 3074 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 10970 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 10 µs · p95 54 µs · p99 97 µs · allocs 0 copies 0 rows 100
+counters · p50 503 µs · p95 1107 µs · p99 1423 µs · allocs 0 copies 0 rows 3000
+logs · p50 1809 µs · p95 3441 µs · p99 4337 µs · allocs 0 copies 0 rows 3000
+dense · p50 1890 µs · p95 3306 µs · p99 5146 µs · allocs 0 copies 0 rows 3000
+            60506112  maximum resident set size
+            50070176  peak memory footprint
+scenario resize
+124 to 112 columns · median 35 µs · max 70 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 349 µs · max 465 µs · allocations 5 · bytes 6152
+            11108352  maximum resident set size
+             5505552  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 119 µs · oldest 190 µs · copy 960720 bytes 119 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 117 µs · oldest 194 µs · copy 960720 bytes 123 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 284 µs · oldest 512 µs · copy 1000840 bytes 739 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 66 µs · oldest 58 µs · copy 1000845 bytes 558 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 40 µs · oldest 39 µs · copy 960725 bytes 329 µs · miss allocations 0
+            13172736  maximum resident set size
+             7520784  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 5833 ns p95 8042 ns p99 13125 ns total 597
+30 rows 0.25 step p50 708 ns p95 6041 ns p99 8584 ns total 147
+30 rows 3.0 step p50 17583 ns p95 50958 ns p99 98042 ns total 1797
+75 rows 1.0 step p50 9020 ns p95 22625 ns p99 42875 ns total 597
+75 rows 0.25 step p50 958 ns p95 6625 ns p99 9375 ns total 147
+75 rows 3.0 step p50 20208 ns p95 52292 ns p99 118334 ns total 1797
+            33570816  maximum resident set size
+            23675552  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 421 µs · p95 3877 µs
+           118505472  maximum resident set size
+            47055928  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2139125
+            25985024  maximum resident set size
+            20578832  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 1082542
+            12746752  maximum resident set size
+             7275048  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 2718958
+            19578880  maximum resident set size
+            14090768  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 2867667
+            19677184  maximum resident set size
+            14189072  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 8299833
+            28672000  maximum resident set size
+            23167504  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 30724917
+           138526720  maximum resident set size
+           132842072  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 31161750
+           129548288  maximum resident set size
+           123880000  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 10879 allocations 88 live 76 bytes 47803392
+           112754688  maximum resident set size
+           102974160  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 7156 allocations 71 live 61 bytes 27874560
+            71303168  maximum resident set size
+            61489824  peak memory footprint
+8000000 bytes 2524 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 11409 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 8 µs · p95 11 µs · p99 15 µs · allocs 0 copies 0 rows 100
+counters · p50 492 µs · p95 655 µs · p99 943 µs · allocs 0 copies 0 rows 3000
+logs · p50 1679 µs · p95 2355 µs · p99 2655 µs · allocs 0 copies 0 rows 3000
+dense · p50 2415 µs · p95 4135 µs · p99 5061 µs · allocs 0 copies 0 rows 3000
+            69337088  maximum resident set size
+            58933944  peak memory footprint
+scenario resize
+124 to 112 columns · median 252 µs · max 957 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 2202 µs · max 4796 µs · allocations 20064 · bytes 3937616
+            18399232  maximum resident set size
+            12796432  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 139 µs · oldest 207 µs · copy 960720 bytes 131 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 216 µs · oldest 284 µs · copy 960720 bytes 137 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 3204 µs · oldest 3314 µs · copy 1000840 bytes 2091 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2359 µs · oldest 2817 µs · copy 1000845 bytes 1800 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 51 µs · oldest 39 µs · copy 960725 bytes 330 µs · miss allocations 0
+            42303488  maximum resident set size
+            36651536  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 18500 ns p95 53834 ns p99 88792 ns total 597
+30 rows 0.25 step p50 708 ns p95 17333 ns p99 23833 ns total 147
+30 rows 3.0 step p50 60312 ns p95 173500 ns p99 273584 ns total 1797
+75 rows 1.0 step p50 20167 ns p95 78250 ns p99 127667 ns total 597
+75 rows 0.25 step p50 1041 ns p95 38417 ns p99 58917 ns total 147
+75 rows 3.0 step p50 59145 ns p95 185667 ns p99 360625 ns total 1797
+            95502336  maximum resident set size
+            85623528  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 367 µs · p95 604 µs
+           120963072  maximum resident set size
+            50185272  peak memory footprint
+Persistent history passed.
+version old
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 1728 allocations 3528 bytes 13716288 ns 2086333
+            26017792  maximum resident set size
+            20611600  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 360 allocations 9240 bytes 19909632 ns 1437708
+            12861440  maximum resident set size
+             7389736  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 120 allocations 40396 bytes 11711520 ns 3208042
+            19578880  maximum resident set size
+            14090768  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 120 allocations 40436 bytes 11723360 ns 3485417
+            19693568  maximum resident set size
+            14221864  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 120 allocations 80516 bytes 19735520 ns 11113542
+            28590080  maximum resident set size
+            23101992  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 40120 allocations 120516 bytes 96855520 ns 69753208
+           138493952  maximum resident set size
+           132809304  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 80416 bytes 88833984 ns 43086125
+           129531904  maximum resident set size
+           123863616  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 14178 allocations 88 live 76 bytes 47803392
+           112754688  maximum resident set size
+           102957752  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 11214 allocations 71 live 61 bytes 27874560
+            71303168  maximum resident set size
+            61473440  peak memory footprint
+8000000 bytes 3512 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 19355 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 9 µs · p95 69 µs · p99 93 µs · allocs 0 copies 0 rows 100
+counters · p50 625 µs · p95 1529 µs · p99 2834 µs · allocs 0 copies 0 rows 3000
+logs · p50 1933 µs · p95 5066 µs · p99 7709 µs · allocs 0 copies 0 rows 3000
+dense · p50 1625 µs · p95 2096 µs · p99 2398 µs · allocs 0 copies 0 rows 3000
+            69238784  maximum resident set size
+            58852024  peak memory footprint
+scenario resize
+124 to 112 columns · median 204 µs · max 880 µs · allocations 4 · bytes 1211312
+124 to 58 columns · median 1477 µs · max 2141 µs · allocations 20064 · bytes 3937616
+            18415616  maximum resident set size
+            12812816  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 121 µs · oldest 198 µs · copy 960720 bytes 120 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 166 µs · oldest 214 µs · copy 960720 bytes 127 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 2562 µs · oldest 2898 µs · copy 1000840 bytes 1823 µs · miss allocations 1
+cjk · 10030 rows · median of 11 · missing 2512 µs · oldest 2814 µs · copy 1000845 bytes 2530 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 102 µs · oldest 43 µs · copy 960725 bytes 530 µs · miss allocations 0
+            45137920  maximum resident set size
+            37257744  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 17500 ns p95 42375 ns p99 90541 ns total 597
+30 rows 0.25 step p50 709 ns p95 20958 ns p99 49250 ns total 147
+30 rows 3.0 step p50 54354 ns p95 135583 ns p99 218708 ns total 1797
+75 rows 1.0 step p50 18687 ns p95 53167 ns p99 94709 ns total 597
+75 rows 0.25 step p50 958 ns p95 18916 ns p99 41209 ns total 147
+75 rows 3.0 step p50 55958 ns p95 122083 ns p99 183208 ns total 1797
+            79986688  maximum resident set size
+            70058656  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 473 µs · p95 4187 µs
+           122748928  maximum resident set size
+            51840056  peak memory footprint
+Persistent history passed.
+version new
+scenario idle
+idle panes 24 rows 1728 columns 0 cells_backed 0 allocations 72 bytes 417600 ns 8582125
+             7618560  maximum resident set size
+             2392568  peak memory footprint
+scenario partial
+partial panes 12 rows 8412 columns 99960 cells_backed 0 allocations 8508 bytes 3240768 ns 928042
+             9207808  maximum resident set size
+             3703288  peak memory footprint
+scenario short
+short panes 4 rows 40120 columns 477392 cells_backed 0 allocations 40164 bytes 10037984 ns 5431958
+            14172160  maximum resident set size
+             8667640  peak memory footprint
+scenario plain
+plain panes 4 rows 40120 columns 3405860 cells_backed 0 allocations 40204 bytes 12929824 ns 10773042
+            16973824  maximum resident set size
+            11452944  peak memory footprint
+scenario styled
+styled panes 4 rows 40120 columns 1961684 cells_backed 0 allocations 81368 bytes 15925888 ns 14050208
+            20217856  maximum resident set size
+            14680568  peak memory footprint
+scenario mixed
+mixed panes 4 rows 40120 columns 2282612 cells_backed 0 allocations 120404 bytes 23834464 ns 23806875
+            25231360  maximum resident set size
+            19694120  peak memory footprint
+scenario dense
+dense panes 4 rows 40120 columns 2402960 cells_backed 40120 allocations 120424 bytes 57216768 ns 72531083
+            71286784  maximum resident set size
+            65634832  peak memory footprint
+scenario render
+canvas cols 220 rows 75 characters 36 populated 75 us 12126 allocations 87 live 75 bytes 13708800
+            45563904  maximum resident set size
+            35701408  peak memory footprint
+scenario full
+canvas cols 160 rows 60 characters 125 populated 60 us 8269 allocations 70 live 60 bytes 27417600
+            70909952  maximum resident set size
+            61047456  peak memory footprint
+8000000 bytes 2607 us 99971 scrolls · 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde
+7600000 bytes 12237 us 99971 scrolls · INFO GET /v1/sessions 200 124us · refresh
+scenario frame
+typing · p50 8 µs · p95 9 µs · p99 16 µs · allocs 0 copies 0 rows 100
+counters · p50 443 µs · p95 947 µs · p99 1403 µs · allocs 0 copies 0 rows 3000
+logs · p50 1836 µs · p95 3789 µs · p99 4740 µs · allocs 0 copies 0 rows 3000
+dense · p50 1957 µs · p95 6954 µs · p99 10448 µs · allocs 0 copies 0 rows 3000
+            65814528  maximum resident set size
+            55395000  peak memory footprint
+scenario resize
+124 to 112 columns · median 35 µs · max 46 µs · allocations 3 · bytes 7704
+124 to 58 columns · median 372 µs · max 549 µs · allocations 5 · bytes 6152
+            11141120  maximum resident set size
+             5538320  peak memory footprint
+scenario search
+ascii · 10030 rows · median of 11 · missing 125 µs · oldest 201 µs · copy 960720 bytes 121 µs · miss allocations 0
+styled · 10030 rows · median of 11 · missing 128 µs · oldest 209 µs · copy 960720 bytes 127 µs · miss allocations 0
+unicode · 10030 rows · median of 11 · missing 162 µs · oldest 235 µs · copy 1000840 bytes 615 µs · miss allocations 0
+cjk · 10030 rows · median of 11 · missing 107 µs · oldest 68 µs · copy 1000845 bytes 898 µs · miss allocations 0
+latin · 10030 rows · median of 11 · missing 63 µs · oldest 46 µs · copy 960725 bytes 489 µs · miss allocations 0
+            13172736  maximum resident set size
+             7520784  peak memory footprint
+scenario scroll
+30 rows 1.0 step p50 7750 ns p95 35542 ns p99 100875 ns total 597
+30 rows 0.25 step p50 834 ns p95 17750 ns p99 84750 ns total 147
+30 rows 3.0 step p50 25729 ns p95 137541 ns p99 235042 ns total 1797
+75 rows 1.0 step p50 10146 ns p95 41958 ns p99 171125 ns total 597
+75 rows 0.25 step p50 1042 ns p95 19750 ns p99 39458 ns total 147
+75 rows 3.0 step p50 28292 ns p95 208041 ns p99 380125 ns total 1797
+            36356096  maximum resident set size
+            26477264  peak memory footprint
+scenario desktop
+Synthetic key to frame submission (32 samples) · median 2171 µs · p95 9011 µs
+           115933184  maximum resident set size
+            46220344  peak memory footprint
+Persistent history passed.

@@ -1,6 +1,6 @@
 # Measuring BoltTerm
 
-[0.2.5 measurements](patch-025.md) · [0.2.4 measurements](patch-024.md) · [0.2.3 measurements](patch-023.md) · [0.2.2 measurements](patch-022.md) · [0.2.1 measurements](patch-021.md) · [0.2.0 results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
+[0.2.7 latency and rendering](patch-027.md) · [0.2.6 memory and speed](patch-026.md) · [0.2.5 measurements](patch-025.md) · [0.2.4 measurements](patch-024.md) · [0.2.3 measurements](patch-023.md) · [0.2.2 measurements](patch-022.md) · [0.2.1 measurements](patch-021.md) · [0.2.0 results](results.md) · [Desktop run A](desktop-a.csv) · [Desktop run B](desktop-b.csv) · [Interactive samples](interactive.txt)
 
 Historical measurements are kept separately for the [locked session](locked-results.md) and [earlier release](earlier-results.md).
 
@@ -43,6 +43,9 @@ build/boltterm --burst-bench
 build/boltterm --search-bench
 build/boltterm --scroll-bench
 build/boltterm --session-bench
+/usr/bin/time -l build/boltterm --memory-bench mixed
+/usr/bin/time -l build/boltterm --memory-bench full
+/usr/bin/time -l build/boltterm --memory-bench varied
 make desktop
 ```
 

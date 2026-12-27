@@ -42,6 +42,40 @@ priv fn burst(text:str,count:u64,expected:str) -> u64 needs { Tty,std.sys.Stdio 
     if exchange("\x1b[6n")?!=expected { return 0 }
     Tty.now(8)-began
 }
+// Drive the live parser at different cursor positions. Build the request
+// and expected answer before timing each round trip.
+priv fn positions(file:str) -> u8 needs { Tty,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let samples:Vec<u64>=Vec.with_capacity(2048)
+    for i in 0..2064u64 {
+        let y=i%28+1
+        let x=i%95+1
+        let input="\x1b[${y};${x}H${i%10}\x1b[6n"
+        let expected="\x1b[${y};${x+1}R"
+        let begin=Tty.now(8)
+        if exchange(input)?!=expected { return 1 }
+        if i>=16 { samples.push(Tty.now(8)-begin) }
+    }
+    let report=""
+    for n in samples { report.push("$n\n") }
+    std.sys.write_text(file,report)?
+    0
+}
+// Run multiple streams in a settled window so initialization and a single
+// unlucky scheduling pause do not dominate the throughput comparison.
+priv fn steady(file:str) -> u8 needs { Tty,std.sys.Clock,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let report=""
+    for i in 0..8u64 {
+        let plain=burst("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789abcde\r\n",100000,"\x1b[30;1R")?
+        let styled=burst("\x1b[38;2;116;225;182mINFO\x1b[0m GET /v1/sessions 200 \x1b[33m124us\x1b[0m · refresh\r\n",40000,"\x1b[30;1R")?
+        let mixed=burst("\x1b[32mOK\x1b[0m build ready · café 界 /api/projects/terminal → done\r\n",12000,"\x1b[30;1R")?
+        if plain==0 || styled==0 || mixed==0 { return 1 }
+        if i>0 { report.push("$i,$plain,$styled,$mixed\n") }
+        std.sys.Clock.sleep(std.time.millis(80))
+    }
+    if exchange("\x1b[6n")?!="\x1b[30;1R" { return 1 }
+    std.sys.write_text(file,report)?
+    0
+}
 pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Process } fails { std.sys.IoError } {
     provide { Tty } {
         let start=Tty.now(8)
@@ -65,6 +99,18 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock,s
         if exchange("\x1b[999;999H\x1b[6n")?!="\x1b[30;100R" {
             std.sys.write_text(file,"unstable terminal size")?
             return 2
+        }
+        if std.sys.Env.arg(1)==.Some("--positions") { return positions(file)? }
+        if std.sys.Env.arg(1)==.Some("--steady") { return steady(file)? }
+        if std.sys.Env.arg(1)==.Some("--mixed-history") {
+            // Keep this separate from the standard plain and color workloads.
+            // Let the last frame settle before confirming the live grid again.
+            let elapsed=burst("\x1b[32mOK\x1b[0m build ready · café 界 /api/projects/terminal → done\r\n",12000,"\x1b[30;1R")?
+            if elapsed==0 { return 1 }
+            std.sys.Clock.sleep(std.time.millis(200))
+            if exchange("\x1b[6n")?!="\x1b[30;1R" { return 1 }
+            std.sys.write_text(file,"$elapsed\n")?
+            return 0
         }
         std.sys.write_text(file,"idle reply mismatch")?
         let idle:Vec<u64>=[]
