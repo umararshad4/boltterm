@@ -38,6 +38,9 @@ priv fn capture(mut target:Stage,s:Screen,id:u64) {
     for y in 0..s.g.h {
         let row=s.g.lines[visible(s.g,y)]
         if same && target.image.g.lines[y].rev==row.rev { continue }
+        if row.used!=0 && target.image.g.lines[y].cells.is_empty() {
+            target.image.g.lines[y].cells=Vec.filled(s.g.w,Cell {})
+        }
         stage_row(mut target.image.g.lines[y],row)
     }
     target.owner=id

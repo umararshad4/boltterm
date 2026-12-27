@@ -32,3 +32,22 @@ test "SIMD printable classification agrees with scalar checks for all bytes and 
         bytes[lane]=65
     }
 }
+
+test "complete and fragmented RGB selectors agree for valid, compound and malformed inputs" {
+    for seq in ["38;2;1;2;3m","48;2;0;12;234m","38;2;005;254;255m","48;2;999;256;304m",
+                "38;2;10;70;121;4m","38;2;0020;2;3m","38;2;;2;3m","38;2;1;;3m","48;2;3;0;m",
+                "38;2;1;2;3H","48;2;1;2;3","38;2;2;2;2:1m","38;2;3;4;5;48;2;6;7;8m"] {
+        let code="\x1b[1;3;34;44m\x1b[$seq"
+        let data:[u8]=code
+        let ref=screen(32,6,4)
+        for b in data { feed(mut ref,[b]) }
+        for split in 0..data.len()+1 {
+            let s=screen(32,6,4)
+            feed(mut s,data[0..split])
+            feed(mut s,data[split..data.len()])
+            assert s.g.style==ref.g.style && s.state==ref.state && s.last==ref.last
+            assert s.g.x==ref.g.x && s.g.y==ref.g.y
+            for j in 0..s.last+1 { assert s.args[j]==ref.args[j] }
+        }
+    }
+}

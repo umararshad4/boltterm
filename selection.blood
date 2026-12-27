@@ -36,6 +36,35 @@ priv fn append_cells(mut out:std.bytes.Bytes,cells:[Cell],tails:Vec<str>) {
     }
     if n!=0 { out.push_bytes(block[0..n]) }
 }
+@inline(always)
+priv fn append_text(mut out:std.bytes.Bytes,bytes:[u8],latin:bool,start:u64,stop:u64) {
+    if !latin { out.push_bytes(bytes[start..stop]); return }
+    let pos=start
+    while pos<stop {
+        let at=std.bytes.find_non_ascii(bytes,pos,stop)
+        out.push_bytes(bytes[pos..at])
+        if at==stop { break }
+        let _=out.push_scalar(bytes[at].to_u32())
+        pos=at+1
+    }
+}
+
+// Compact mixed rows use byte 1 for a non-Latin lead glyph and byte 0 for
+// its wide continuation. Read only lead glyphs through the style lookup.
+@inline(never)
+priv fn append_mixed(mut out:std.bytes.Bytes,row:Row,start:u64,stop:u64) {
+    let bytes=row.text.view_of()
+    let pos=start
+    if pos>0 && bytes[pos]==0 { pos-=1 }
+    while pos<stop {
+        let at=std.bytes.find_byte(bytes,pos,stop,1)
+        if pos!=at { append_text(mut out,bytes,row.latin,pos,at) }
+        if at==stop { break }
+        let _=out.push_scalar(cell_at(row,at).cp)
+        pos=at+1
+        if pos<stop && bytes[pos]==0 { pos+=1 }
+    }
+}
 priv fn copy_range(s:Screen,sel:Selection) -> str {
     let start=std.num.min(sel.anchor,sel.end)
     let end=std.num.min(std.num.max(sel.anchor,sel.end),s.g.w*s.g.lines.len())
@@ -49,16 +78,8 @@ priv fn copy_range(s:Screen,sel:Selection) -> str {
         let stop=std.num.min(row.used,right)
         let begin=out.len()
         if left<stop && direct_text(row) {
-            let bytes=row.text.view_of()
-            if row.latin {
-                while left<stop {
-                    let at=std.bytes.find_non_ascii(bytes,left,stop)
-                    out.push_bytes(bytes[left..at])
-                    if at==stop { break }
-                    let _=out.push_scalar(bytes[at].to_u32())
-                    left=at+1
-                }
-            } else { out.push_bytes(bytes[left..stop]) }
+            if row.mixed { append_mixed(mut out,row,left,stop) }
+            else { append_text(mut out,row.text.view_of(),row.latin,left,stop) }
         } else if left<stop {
             if left>0 && cell_at(row,left).cp==0 { left-=1 }
             if row.text.is_empty() { append_cells(mut out,row.cells.view_of()[left..stop],s.suffixes) }

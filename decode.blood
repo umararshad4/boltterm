@@ -69,6 +69,40 @@ priv fn control_byte(mut s:Screen,b:u8) {
         _ => {},
     }
 }
+// Most RGB runs have three one-to-three-digit components. Commit the
+// style only when the entire selector and its terminator are available.
+// Split, compound or longer selectors go through the incremental parser.
+@inline(always)
+@overflow(trap)
+priv fn rgb_selector(mut s:Screen,bytes:[u8],start:u64) -> u64 {
+    let i=start+5
+    let channels:[u32;3]=[0;3]
+    for j in 0..3u64 {
+        if i>=bytes.len() || bytes[i]<48 || bytes[i]>57 { return start }
+        let v=(bytes[i]-48).to_u32()
+        i+=1
+        if i<bytes.len() && bytes[i]>=48 && bytes[i]<=57 {
+            v=v*10+(bytes[i]-48).to_u32()
+            i+=1
+            if i<bytes.len() && bytes[i]>=48 && bytes[i]<=57 {
+                v=v*10+(bytes[i]-48).to_u32()
+                i+=1
+            }
+        }
+        if i>=bytes.len() || bytes[i]!=(if j==2 { 109u8 } else { 59u8 }) { return start }
+        channels[j]=v
+        i+=1
+    }
+    let rgb=((channels[0]&255)<<16u32)|((channels[1]&255)<<8u32)|(channels[2]&255)
+    if bytes[start]==51 { s.g.style.fg=rgb; s.args[0]=38 }
+    else { s.g.style.bg=rgb; s.args[0]=48 }
+    s.args[1]=2
+    for j in 0..3u64 { s.args[2+j]=channels[j] }
+    s.last=4
+    s.state=0
+    i
+}
+
 // Scan numeric parameters in local registers. Private markers, colon
 // subparameters and split reads continue through the general CSI parser.
 @inline(always)
@@ -97,6 +131,11 @@ priv fn scan_params(mut s:Screen,bytes:[u8],start:u64) -> u64 {
                 return start+3
             }
         }
+    }
+    if start+11<=bytes.len() && (bytes[start]==51 || bytes[start]==52) &&
+        bytes[start+1]==56 && bytes[start+2]==59 && bytes[start+3]==50 && bytes[start+4]==59 {
+        let end=rgb_selector(mut s,bytes,start)
+        if end!=start { return end }
     }
     let i=start
     let arg:u32=0
@@ -154,6 +193,31 @@ priv fn scalar_run(mut s:Screen,bytes:[u8],start:u64) -> u64 {
     i
 }
 
+// A run of complete printable rows can stay in the ring without touching
+// the cursor after each byte span. Leave incomplete rows to the VT parser.
+@inline(never)
+priv fn plain_rows(mut s:Screen,data:[u8],start:u64) -> u64 {
+    if s.g.pending || s.g.top!=0 || s.g.bottom+1!=s.g.h || s.g.y!=s.g.bottom ||
+        s.g.offset>0 || s.g.fraction!=0.0 || s.g.style.bg!=PAPER { return start }
+    let i=start
+    let at=live(s.g,s.g.y)
+    if s.g.lines[at].used!=0 { return start }
+    while i<data.len() {
+        let stop=i+std.num.min(data.len()-i,s.g.w)
+        let end=print_end(data,i,stop)
+        if end==i || end+1>=data.len() || data[end]!=13 || data[end+1]!=10 { break }
+        s.g.lines[at].uniform=s.g.style
+        s.g.lines[at].text.push_bytes(data[i..end])
+        s.g.lines[at].used=end-i
+        touch(mut s.g,at)
+        at=s.g.base
+        scroll_one(mut s.g)
+        i=end+2
+    }
+    if i!=start { s.graphic=data[i-3].to_u32() }
+    i
+}
+
 priv fn feed(mut s:Screen,bytes:[u8]) {
     let i:u64=0
     while i<bytes.len() {
@@ -176,6 +240,10 @@ priv fn feed(mut s:Screen,bytes:[u8]) {
             }
             if b>=32 && b<127 {
                 if !s.lineart && !s.insert && !s.join {
+                    if s.g.x==0 && s.g.lines.len()==s.g.cap && bytes.len()-i>=128 {
+                        let next=plain_rows(mut s,bytes,i)
+                        if next!=i { i=next; continue }
+                    }
                     i=ascii(mut s.g,bytes,i)
                     // Keep the last scalar for CSI REP. A compact run can
                     // finish with a Latin-1 UTF-8 pair rather than ASCII.
@@ -238,7 +306,7 @@ test "same Unicode and control sequences across every two-chunk split" {
         let s=screen(40,6,20)
         feed(mut s,data[0..split])
         feed(mut s,data[split..data.len()])
-        assert s.g.lines[0].cells[5].fg==0x030405
+        assert cell_at(s.g.lines[0],5).fg==0x030405
         assert row_text(s.g.lines[0],s.suffixes,0,40)=="hÉλ界!"
         assert s.title=="build" && s.answer.to_str()?=="\x1b[2;3R"
     }
@@ -272,7 +340,7 @@ test "bytewise malformed input and resize storms stay in bounds" {
         assert s.g.lines.len()<=s.g.cap
         for row in s.g.lines {
             assert row.used<=s.g.w
-            if row.text.is_empty() { assert row.used==0 || row.cells.len()==s.g.w }
+            if row.text.is_empty() { assert row.used<=row.cells.len() && row.cells.len()<=s.g.w }
             else { assert row.text.len()==row.used }
         }
     }
@@ -308,4 +376,33 @@ test "late OSC titles and paths repaint chrome even without a new prompt" {
     assert !s.metadata_changed
     feed(mut s,"\x1b]2;building\x07")
     assert s.metadata_changed && s.title=="building"
+}
+
+test "full-ring printable bursts preserve the parser across mixed input and boundaries" {
+    let rows=""
+    for i in 0..80u64 { rows.push("hello world $i\r\n") }
+    rows.push("\x1b[32mready\r\n界\x1b[0m\r\n")
+    rows.push("abcdefghijklmno\r\n\x1b[2b\x1b[6n")
+    let data:[u8]=rows
+    for width in [8u64,15,32] {
+        for size in [1u64,127,128,129,250,4096] {
+            let s=screen(width,3,7)
+            let ref=screen(width,3,7)
+            for b in data { feed(mut ref,[b]) }
+            let i=0u64
+            while i<data.len() {
+                let last=std.num.min(i+size,data.len())
+                feed(mut s,data[i..last])
+                i=last
+            }
+            assert s.g.scrolls==ref.g.scrolls && s.g.x==ref.g.x && s.g.y==ref.g.y
+            assert s.g.pending==ref.g.pending && s.graphic==ref.graphic
+            assert s.answer.to_str()?==ref.answer.to_str()?
+            for y in 0..s.g.lines.len() {
+                let a=s.g.lines[index(s.g,y)]; let b=ref.g.lines[index(ref.g,y)]
+                assert a.used==b.used && a.wrapped==b.wrapped
+                for j in 0..a.used { assert cell_at(a,j)==cell_at(b,j) }
+            }
+        }
+    }
 }

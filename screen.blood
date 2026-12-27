@@ -34,7 +34,7 @@ priv fn row_text(row:Row,suffixes:Vec<str>,start:u64,end:u64) -> str {
     let stop=std.num.min(row.used,end)
     let i=start
     if start>=stop { return "" }
-    if !row.text.is_empty() && !row.latin && row.runs.is_empty() && row.uniform.flags&HIDDEN==0 {
+    if !row.text.is_empty() && !row.latin && !row.mixed && row.runs.is_empty() && row.uniform.flags&HIDDEN==0 {
         return std.text.from_utf8_slice(row.text.view_of()[start..stop]) ?? ""
     }
     if i>0 && i<stop && cell_at(row,i).cp==0 { i-=1 }
@@ -57,7 +57,8 @@ priv fn append_mark(mut s:Screen,cp:u32) {
     let i=live(s.g,s.g.y)
     let x=if s.g.pending { s.g.x } else { s.g.x-1 }
     if x>=s.g.lines[i].used { return }
-    expand_row(mut s.g.lines[i],s.g.w)
+    let need=std.num.min(s.g.w,std.num.max(s.g.lines[i].used,x+2))
+    ensure_span(mut s.g.lines[i],s.g.w,need)
     if s.g.lines[i].cells[x].cp==0 && x>0 { x-=1 }
     let old=s.g.lines[i].cells[x]
     // Repeated grapheme extensions avoid rebuilding and hashing the tail.
@@ -169,6 +170,16 @@ priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
     let x=g.x
     let stop=start+std.num.min(data.len()-start,g.w-x)
     let cell=g.style
+    // Progress meters often replace a complete row after CR. Keep the
+    // backing bytes and markers when the overwrite has no surviving tail.
+    if x==0 && g.lines[i].used>0 && !g.lines[i].text.is_empty() &&
+        stop-start>=g.lines[i].used && print_end(data,start,stop)-start>=g.lines[i].used {
+        g.lines[i].text.clear()
+        g.lines[i].runs.clear()
+        g.lines[i].used=0
+        g.lines[i].mixed=false
+        g.lines[i].latin=false
+    }
     if x==g.lines[i].used && (x==0 || !g.lines[i].text.is_empty()) && extend_style(mut g.lines[i],cell) {
         let end=print_end(data,start,stop)
         g.lines[i].text.push_bytes(data[start..end])
@@ -196,10 +207,13 @@ priv fn ascii(mut g:Grid,data:[u8],start:u64) -> u64 {
 }
 @inline(never)
 priv fn dense_ascii(mut g:Grid,i:u64,x:u64,cell:Cell,data:[u8],start:u64,stop:u64) -> u64 {
-    expand_row(mut g.lines[i],g.w)
+    let end=if g.lines[i].cells.len()<g.w { print_end(data,start,stop) } else { stop }
+    let required=x+(end-start)
+    let need=std.num.max(g.lines[i].used,required)
+    ensure_span(mut g.lines[i],g.w,need)
     fill_to(mut g.lines[i],x)
     cut_wide(mut g.lines[i],x)
-    let n=start+write_ascii(mut g.lines[i].cells.items.slice_mut(x,g.w),cell.fg,cell.bg,cell.flags,data[start..stop])
+    let n=start+write_ascii(mut g.lines[i].cells.items.slice_mut(x,required),cell.fg,cell.bg,cell.flags,data[start..end])
     let after=x+(n-start)
     if after<g.lines[i].used && g.lines[i].cells[after].cp==0 { g.lines[i].cells[after]=Cell {} }
     g.lines[i].used=std.num.max(g.lines[i].used,after)

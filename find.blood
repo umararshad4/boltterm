@@ -3,7 +3,7 @@ namespace boltterm
 // Probe the rarest query byte in either ASCII case with Blood's SIMD
 // scanner. Only the surviving candidates need a full comparison.
 @derive(Copy)
-priv struct Probe { offset:u64,first:u8,other:u8,ascii:bool,cp:u32=0 }
+priv struct Probe { offset:u64,first:u8,other:u8,ascii:bool,cp:u32=0,column:u64=0 }
 priv fn probe_for(query:str) -> Probe {
     let q:[u8]=query
     let key:u64=0
@@ -12,11 +12,14 @@ priv fn probe_for(query:str) -> Probe {
     let letter=(first>=65 && first<=90) || (first>=97 && first<=122)
     let p=Probe {offset:key,first:first,other:if letter { first^32 } else { first },ascii:std.bytes.is_ascii(q)}
     if !p.ascii {
+        let col=0u64
         for c in query.chars() {
             if c>=128 {
+                p.column=col
                 p.cp=c.to_u64().to_u32()
                 if c>255 { break }
             }
+            col+=1
         }
     }
     p
@@ -51,6 +54,49 @@ priv fn maybe_unicode(cells:[Cell],cp:u32) -> bool {
     false
 }
 
+// Compact mixed rows store scalars above Latin-1 on their style runs.
+// The absence of a scalar rules out the row without UTF-8 expansion.
+priv fn compact_contains(row:Row,cp:u32) -> bool {
+    if cp<=255 {
+        return row.latin && std.bytes.find_byte(row.text.view_of(),0,row.used,cp.to_u8())<row.used
+    }
+    if !row.mixed { return false }
+    if row.uniform.cp==cp { return true }
+    for run in row.runs { if run.style.cp==cp { return true } }
+    false
+}
+
+// Only Latin-1 scalars precede the probe, so their count is also the
+// column offset. Compare candidates directly in the original row. A
+// matched wide lead always includes its continuation in the selection.
+priv fn compact_query(row:Row,q:str,p:Probe,left:u64,right:u64,back:bool) -> Option<Selection> {
+    if !compact_contains(row,p.cp) || p.column>=row.used-left { return .None }
+    let marker=if p.cp>255 { 1u8 } else { p.cp.to_u8() }
+    let bytes=row.text.view_of()
+    let pos=left+p.column
+    let best:Option<Selection>=.None
+    while pos<row.used {
+        let hit=std.bytes.find_byte(bytes,pos,row.used,marker)
+        if hit==row.used || hit-p.column>=right { break }
+        let at=hit-p.column
+        let x=at
+        let match_all=for scalar in q.chars() {
+            if x>=row.used || bytes[x]==0 { break false }
+            let cp=if bytes[x]==1 { cell_at(row,x).cp } else { bytes[x].to_u32() }
+            let wanted=scalar.to_u64().to_u32()
+            if cp!=wanted && !((cp^32)==wanted && (cp|32)>=97 && (cp|32)<=122) { break false }
+            x+=1
+            if x<row.used && bytes[x]==0 { x+=1 }
+        } else { true }
+        if match_all {
+            best=.Some(Selection {anchor:at,end:x})
+            if !back { break }
+            pos=x+p.column
+        } else { pos=hit+1 }
+    }
+    best
+}
+
 // Keep an end-byte offset for each real terminal column. Zero-width
 // marks belong to the base, and a trailing wide cell repeats its end.
 // The buffers retain capacity across the entire query.
@@ -73,7 +119,7 @@ priv fn project_ascii(cells:[Cell],mut dst:[u8]) -> bool {
 priv fn row_match(row:Row,tails:Vec<str>,q:str,p:Probe,left:u64,right:u64,back:bool,mut scratch:SearchRow) -> Option<Selection> {
     if row.used==0 || left>=row.used || left>=right { return .None }
     if !p.ascii && direct_text(row) {
-        if !row.latin || p.cp>255 || std.bytes.find_byte(row.text.view_of(),0,row.used,p.cp.to_u8())==row.used { return .None }
+        return compact_query(row,q,p,left,right,back)
     } else if !p.ascii && row.text.is_empty() && !maybe_unicode(row.cells.view_of()[0..row.used],p.cp) {
         return .None
     } else if p.ascii && row.text.is_empty() {
@@ -104,6 +150,8 @@ priv fn row_match(row:Row,tails:Vec<str>,q:str,p:Probe,left:u64,right:u64,back:b
 priv fn locate(s:Screen,query:str,from:u64,back:bool) -> Option<Selection> {
     if query.is_empty() { return .None }
     let p=probe_for(query)
+    let raw_ascii=p.ascii && !query.contains("\x01") && !query.contains("\x00")
+    let spaces=query.contains(" ")
     let scratch=SearchRow {data:std.bytes.Bytes.new(),ends:[]}
     let rows=s.g.lines.len()
     let width=s.g.w
@@ -119,12 +167,17 @@ priv fn locate(s:Screen,query:str,from:u64,back:bool) -> Option<Selection> {
         let row=s.g.lines[index(s.g,y)]
         let left=if !back && offset==0 { col } else if back && offset==rows { col+1 } else { 0u64 }
         let right=if back && offset==0 { col+1 } else if !back && offset==rows { col } else { width }
-        if p.ascii && direct_text(row) {
+        // The two marker bytes preserve columns but are not searchable text.
+        if raw_ascii && !row.text.is_empty() {
             if byte_match(row.text.view_of(),query,p,left,right,back) is .Some(at) {
-                let anchor=y*width+at
-                return .Some(Selection {anchor:anchor,end:anchor+query.len()})
+                if direct_text(row) {
+                    let anchor=y*width+at
+                    return .Some(Selection {anchor:anchor,end:anchor+query.len()})
+                }
+            } else if !spaces || direct_text(row) {
+                // Concealment can introduce spaces but never a missing letter.
+                continue
             }
-            continue
         }
         if row_match(row,s.suffixes,query,p,left,right,back,mut scratch) is .Some(hit) {
             return .Some(Selection {anchor:y*width+hit.anchor,end:y*width+hit.end})

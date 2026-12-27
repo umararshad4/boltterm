@@ -3,20 +3,25 @@ namespace boltterm
 // Keep the newest rows in a bounded ring. When narrowing long histories,
 // reuse the displaced row's allocations instead of growing an unbounded list.
 priv struct Reflow {
-    lines:Vec<Row>,capacity:u64,count:u64=0,head:u64=0
+    lines:Vec<Row>,capacity:u64,count:u64=0,head:u64=0,skip:u64=0
 }
 priv fn emit_row(mut sink:Reflow,mut line:Row) {
     sink.count+=1
     line.rev=sink.count
+    // Only the in-place path has a nonzero skip. Its source ring is
+    // already full, and the omitted prefix counts toward row revisions.
     if sink.lines.len()<sink.capacity {
         let full=std.mem.replace(mut line,Row {cells:[]})
         sink.lines.push(move full)
     } else {
-        std.mem.swap(mut sink.lines[sink.head],mut line)
-        sink.head=(sink.head+1)%sink.capacity
+        if sink.count>sink.skip {
+            std.mem.swap(mut sink.lines[sink.head],mut line)
+            sink.head=(sink.head+1)%sink.capacity
+        }
+        if sink.skip!=0 { line.cells=[] }
         line.text.clear()
         line.runs.clear()
-        line.used=0; line.wrapped=false; line.prompt=false; line.output_start=false; line.latin=false
+        line.used=0; line.wrapped=false; line.prompt=false; line.output_start=false; line.latin=false; line.mixed=false
     }
 }
 
@@ -44,10 +49,77 @@ priv fn reflow_text(mut sink:Reflow,mut line:Row,source:Row,width:u64) {
     }
 }
 
+// If every preceding row is independent, resizing never merges two
+// source rows. Each contributes one or more rows. After dropping the
+// excess prefix, the destination can therefore never overtake the reader.
+priv fn resize_compact(mut g:Grid,w:u64) -> bool {
+    if g.y+1!=g.h || g.lines.len()!=g.cap || g.x>=w { return false }
+    let n=g.lines.len()
+    let cursor=index(g,n-1)
+    if g.lines[cursor].used>=w || g.lines[cursor].wrapped { return false }
+    let extra=0u64
+    for j in 0..n-1 {
+        let r=g.lines[index(g,j)]
+        if r.wrapped || (r.used>0 && r.text.is_empty()) { return false }
+        if r.used>w {
+            if r.mixed { return false }
+            extra+=(r.used-1)/w
+        }
+    }
+    // A complete row has no dependency on its neighbors. Only the
+    // cursor row needs the explicit blank cells used by the general path.
+    let last=Row {cells:Vec.filled(w,Cell {})}
+    last.used=std.num.max(g.x+1,g.lines[cursor].used)
+    last.rev=n+extra
+    last.prompt=g.lines[cursor].prompt
+    last.output_start=g.lines[cursor].output_start
+    for x in 0..g.lines[cursor].used { last.cells[x]=cell_at(g.lines[cursor],x) }
+    if extra==0 {
+        for j in 0..n-1 {
+            let pos=index(g,j)
+            if !g.lines[pos].cells.is_empty() { g.lines[pos].cells=[] }
+            g.lines[pos].rev=j+1
+        }
+    } else {
+        let sink=Reflow {lines:std.mem.replace(mut g.lines,[]),capacity:n,head:g.base,skip:extra}
+        let row=Row {cells:[]}
+        for j in 0..n-1 {
+            let pos=if j+g.base>=n { j+g.base-n } else { j+g.base }
+            let used=sink.lines[pos].used
+            let chunks=if used<=w { 1u64 } else { 1+(used-1)/w }
+            if sink.count+chunks<=extra { sink.count+=chunks; continue }
+            // Park the current input outside the ring while its final
+            // piece may overwrite this slot. Recycle the old storage.
+            let src=std.mem.replace(mut sink.lines[pos],Row {cells:[]})
+            if chunks==1 {
+                src.cells=[]
+                emit_row(mut sink,mut src)
+            } else {
+                row.prompt=src.prompt; row.output_start=src.output_start
+                reflow_text(mut sink,mut row,src,w)
+                emit_row(mut sink,mut row)
+            }
+            // The just-read slot is still free if the write cursor lags.
+            // Restore its scratch buffers for a later displaced row.
+            if sink.count-extra<j+1 { sink.lines[pos]=move src }
+        }
+        let Reflow {lines,..}=move sink
+        g.lines=move lines
+    }
+    g.lines[cursor]=move last
+    if g.pending && g.x+1<w { g.x+=1; g.pending=false }
+    g.sx=std.num.min(w-1,g.sx)
+    g.sy=std.num.min(g.h-1,g.sy)
+    g.serial=n+extra+1
+    g.fraction=0.0; g.top=0; g.bottom=g.h-1; g.w=w
+    true
+}
+
 // Soft wraps are joined across changes of width. Real newlines, runs of
 // blank cells, the cursor and the trailing halves of wide glyphs survive.
 priv fn reflow(mut old:Grid,w:u64,h:u64) {
     if w==old.w && h==old.h { return }
+    if w!=old.w && h==old.h && resize_compact(mut old,w) { return }
     let history=old.cap-old.h
     let cursor=old.lines.len()-old.h+old.y
     let end=old.lines.len()
@@ -57,19 +129,24 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
     if old.w==w {
         let total=std.num.max(end,h)
         let start=sub(total,h+history)
-        let lines:Vec<Row>=Vec.with_capacity(total-start)
-        for j in start..end {
-            let i=index(old,j)
-            let row=Row {cells:[]}
-            std.mem.swap(mut row,mut old.lines[i])
-            lines.push(move row)
+        if old.base==0 && start==0 {
+            old.lines.truncate(end)
+            while old.lines.len()<h { old.lines.push(empty_row(w)) }
+        } else {
+            let lines:Vec<Row>=Vec.with_capacity(total-start)
+            for j in start..end {
+                let i=index(old,j)
+                let row=Row {cells:[]}
+                std.mem.swap(mut row,mut old.lines[i])
+                lines.push(move row)
+            }
+            while lines.len()<h { lines.push(empty_row(w)) }
+            old.lines=move lines
         }
-        while lines.len()<h { lines.push(empty_row(w)) }
         old.y=std.num.min(h-1,sub(cursor,total-h))
         old.sy=std.num.min(h-1,old.sy)
-        old.offset=std.num.min(old.offset,lines.len()-h)
+        old.offset=std.num.min(old.offset,old.lines.len()-h)
         old.fraction=0.0
-        old.lines=move lines
         old.h=h; old.cap=h+history; old.base=0
         old.top=0; old.bottom=h-1
         return
@@ -96,7 +173,7 @@ priv fn reflow(mut old:Grid,w:u64,h:u64) {
         if old.lines[pos].prompt { row.prompt=true }
         if old.lines[pos].output_start { row.output_start=true }
         let used=old.lines[pos].used
-        if j!=cursor && !old.lines[pos].text.is_empty() {
+        if j!=cursor && !old.lines[pos].mixed && !old.lines[pos].text.is_empty() {
             reflow_text(mut out,mut row,old.lines[pos],w)
             if !old.lines[pos].wrapped || j+1==end { emit_row(mut out,mut row) }
             continue

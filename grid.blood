@@ -12,10 +12,12 @@ priv struct Cell { cp:u32=32, fg:u32=INK, bg:u32=PAPER, flags:u16=0, suffix:u16=
 @derive(Copy)
 priv struct Run { start:u64, style:Cell }
 priv struct Row {
-    cells:Vec<Cell>, used:u64=0, wrapped:bool=false, rev:u64=0, prompt:bool=false, output_start:bool=false,
-    text:std.bytes.Bytes=std.bytes.Bytes.new(), uniform:Cell=Cell {}, runs:Vec<Run>=[], latin:bool=false
+    cells:Vec<Cell>, used:u64=0, rev:u64=0,
+    text:std.bytes.Bytes=std.bytes.Bytes.new(), uniform:Cell=Cell {}, runs:Vec<Run>=[],
+    wrapped:bool=false, prompt:bool=false, output_start:bool=false, latin:bool=false, mixed:bool=false
 }
-// Single-column Latin-1 uses one byte per cell plus color/style boundaries.
+// One byte per column. Latin-1 is stored directly, other printable scalars
+// are carried by style runs and use reserved bytes for their columns.
 // Bound the number of runs so pathological input cannot turn every lookup
 // into a long scan. Complex glyphs and in-place edits use full cells.
 @inline(always)
@@ -28,8 +30,12 @@ priv fn extend_style(mut row:Row,style:Cell) -> bool {
     let last=if n==0 { row.uniform } else { row.runs[n-1].style }
     if last.fg==style.fg && last.bg==style.bg && last.flags==style.flags &&
         last.cp==style.cp && last.suffix==style.suffix { return true }
+    // Many distinct adjacent wide glyphs are cheaper as cells than a
+    // growing table of single-glyph style runs.
     if n>=12 { return false }
-    if n==0 && row.runs.cap()==0 { row.runs=Vec.with_capacity(6) }
+    if n>=4 && style.cp>255 && last.cp>255 &&
+        row.runs[n-2].style.cp>255 && row.runs[n-3].style.cp>255 { return false }
+    if n==0 && row.runs.cap()==0 { row.runs=Vec.with_capacity(4) }
     row.runs.push(Run {start:row.used,style:style})
     true
 }
@@ -42,11 +48,24 @@ priv fn cell_at(row:Row,x:u64) -> Cell {
         if x<run.start { break }
         c=run.style
     }
-    c.cp=row.text.view_of()[x].to_u32()
+    let b=row.text.view_of()[x]
+    if b==1 { return c }
+    if b==0 { c.flags&=0xff7f }
+    c.cp=b.to_u32()
     c
 }
 @inline(always)
 priv fn promote_span(mut cells:Vec<Cell>,start:u64,stop:u64,bytes:[u8],style:Cell) {
+    // A non-Latin style holds the original scalar. Byte 1 selects it,
+    // byte 0 represents its wide trailing cell. Neither is printable text.
+    if style.cp>255 {
+        for i in start..stop {
+            let wide=style
+            if bytes[i]==0 { wide.cp=0; wide.flags&=0xff7f }
+            cells[i]=wide
+        }
+        return
+    }
     let c=style
     for i in start..stop {
         c.cp=bytes[i].to_u32()
@@ -55,11 +74,28 @@ priv fn promote_span(mut cells:Vec<Cell>,start:u64,stop:u64,bytes:[u8],style:Cel
 }
 @inline(always)
 priv fn expand_row(mut row:Row,w:u64) {
-    if row.cells.is_empty() || !row.text.is_empty() { materialize(mut row,w) }
+    if row.cells.len()<w || !row.text.is_empty() { materialize(mut row,w) }
+}
+// For sequential glyphs allocate by the extent of the content. Editing
+// operations needing arbitrary columns still request the entire row.
+@inline(always)
+priv fn ensure_span(mut row:Row,w:u64,need:u64) {
+    if row.cells.len()>=need {
+        if !row.text.is_empty() { materialize(mut row,need) }
+        return
+    }
+    let extent=std.num.min(w,std.num.max(64u64,std.num.max(need,row.cells.len()*2)))
+    materialize(mut row,extent)
 }
 @inline(never)
 priv fn materialize(mut row:Row,w:u64) {
-    if row.cells.is_empty() { row.cells=Vec.filled(w,Cell {}) }
+    if row.cells.len()<w {
+        let cells=Vec.filled(w,Cell {})
+        if row.text.is_empty() {
+            for j in 0..row.used { cells[j]=row.cells[j] }
+        }
+        row.cells=move cells
+    }
     if row.text.is_empty() { return }
     let start:u64=0
     let style=row.uniform
@@ -69,9 +105,9 @@ priv fn materialize(mut row:Row,w:u64) {
         style=run.style
     }
     promote_span(mut row.cells,start,row.used,row.text.view_of(),style)
-    row.runs.clear()
+    if row.mixed { row.runs=[] } else { row.runs.clear() }
     row.text.clear()
-    row.latin=false
+    row.latin=false; row.mixed=false
 }
 priv struct Grid {
     w:u64,h:u64,lines:Vec<Row>,cap:u64,base:u64=0,offset:u64=0,
@@ -79,7 +115,8 @@ priv struct Grid {
     wrap:bool=true,pending:bool=false,style:Cell=Cell {},serial:u64=1,
     scrolls:u64=0, fraction:f64=0.0
 }
-priv fn empty_row(w:u64) -> Row { Row { cells:Vec.filled(w,Cell {}) } }
+// Reserve cell arrays only for rows that actually need random access.
+priv fn empty_row(_w:u64) -> Row { Row {cells:[]} }
 priv fn grid(w:u64,h:u64,history:u64) -> Grid {
     let rows:Vec<Row>=Vec.with_capacity(h)
     for _ in 0..h { rows.push(empty_row(w)) }
@@ -101,9 +138,12 @@ priv fn touch(mut g:Grid,i:u64) {
 }
 @inline(always)
 priv fn reset_line(mut g:Grid,i:u64) {
+    // A row recycled as compact text for a full ring turn no longer
+    // needs storage left behind by an older dense version.
+    if !g.lines[i].cells.is_empty() && !g.lines[i].text.is_empty() { g.lines[i].cells=[] }
     g.lines[i].text.clear()
     g.lines[i].runs.clear()
-    g.lines[i].latin=false
+    g.lines[i].latin=false; g.lines[i].mixed=false
     g.lines[i].wrapped=false
     g.lines[i].prompt=false
     g.lines[i].output_start=false
@@ -121,8 +161,10 @@ priv fn reset_line(mut g:Grid,i:u64) {
 priv fn grow_history(mut g:Grid) {
     // After a few pages of scrollback, allocate the ring in one step.
     // Short sessions only pay for the rows they actually use.
-    if g.lines.len()==g.h+512 { g.lines.reserve(g.cap-g.lines.len()) }
-    g.lines.push(Row {cells:[],text:std.bytes.Bytes.with_capacity(std.num.min(g.w,128))})
+    if g.lines.len()==g.h+2048 { g.lines.reserve(g.cap-g.lines.len()) }
+    let last=g.lines[g.lines.len()-1].used
+    let hint=std.num.min(std.num.min(g.w,128),((last+15)/16)*16)
+    g.lines.push(Row {cells:[],text:std.bytes.Bytes.with_capacity(hint)})
 }
 @inline(always)
 priv fn scroll_one(mut g:Grid) {
@@ -259,8 +301,22 @@ priv fn put(mut g:Grid,cp:u32,width:u64) {
         return
     }
     c.cp=cp
-    if x!=g.lines[i].used || !g.lines[i].text.is_empty() || g.lines[i].cells.is_empty() {
-        expand_row(mut g.lines[i],g.w)
+    if cp>255 && g.lines[i].cells.is_empty() && x==g.lines[i].used && (x==0 || !g.lines[i].text.is_empty()) && width<=g.w-x {
+        if width==2 { c.flags|=WIDE }
+        if extend_style(mut g.lines[i],c) {
+            g.lines[i].mixed=true
+            g.lines[i].text.push_byte(1)
+            if width==2 { g.lines[i].text.push_byte(0) }
+            g.lines[i].used=x+width
+            g.pending=x+width==g.w && g.wrap
+            g.x=std.num.min(x+width,g.w-1)
+            touch(mut g,i)
+            return
+        }
+    }
+    if x!=g.lines[i].used || !g.lines[i].text.is_empty() || g.lines[i].cells.len()<x+width {
+        let need=std.num.max(x+width,g.lines[i].used)
+        ensure_span(mut g.lines[i],g.w,need)
         fill_to(mut g.lines[i],x)
         cut_wide(mut g.lines[i],x)
         cut_wide(mut g.lines[i],x+width)
@@ -301,4 +357,44 @@ test "protected regions and insert/delete preserve order" {
     assert g.lines[1].cells[2].cp==67
     shift_chars(mut g,2,false)
     assert g.lines[1].cells[0].cp==67
+}
+
+test "a sparse wide glyph preserves compact storage, colors and continuations through editing" {
+    let s=screen(160,3,64)
+    assert s.g.lines[0].cells.is_empty() && s.spare.lines[0].cells.is_empty()
+    feed(mut s,"ok \x1b[32m界界\x1b[0m → λ")
+    let line=s.g.lines[0]
+    assert line.cells.is_empty() && line.text.len()==11
+    assert cell_at(line,3).cp==30028 && cell_at(line,3).flags&WIDE!=0
+    assert cell_at(line,4).cp==0 && cell_at(line,4).fg==palette(2) && cell_at(line,4).flags&WIDE==0
+    assert row_text(line,s.suffixes,0,160)=="ok 界界 → λ"
+    let copy=frame_copy(s)
+    assert row_text(copy.g.lines[0],copy.suffixes,0,160)=="ok 界界 → λ"
+    feed(mut s,"\x1b[1;5H!")
+    assert row_text(s.g.lines[0],s.suffixes,0,160)=="ok  !界 → λ"
+    assert cell_at(s.g.lines[0],5).fg==palette(2)
+}
+
+test "dense growth preserves the prefix through wide cells, marks and edits at the slab edge" {
+    let s=screen(240,3,6)
+    feed(mut s,"id e\u{301}")
+    assert s.g.lines[0].cells.len()>=4 && s.g.lines[0].cells.len()<240
+    feed(mut s,"\x1b[1;64H界→\x1b[1;179H尾")
+    let row=s.g.lines[0]
+    assert row_text(row,s.suffixes,0,4)=="id é"
+    assert cell_at(row,63).cp==0x754c && cell_at(row,64).cp==0 && cell_at(row,65).cp==0x2192
+    assert cell_at(row,178).cp==0x5c3e && cell_at(row,179).cp==0
+    feed(mut s,"\x1b[1;65H!\x1b[K")
+    assert row_text(s.g.lines[0],s.suffixes,63,65)==" !"
+    assert s.g.lines[0].used==65
+}
+
+test "full-width progress replacement preserves markers and the surviving tail of shorter writes" {
+    let s=screen(100,3,6)
+    feed(mut s,"\x1b]133;A\x07\x1b[31mrun界\r\x1b[32mready")
+    let row=s.g.lines[0]
+    assert row.prompt && !row.text.is_empty() && !row.mixed && row.runs.is_empty()
+    assert row_text(row,s.suffixes,0,100)=="ready" && cell_at(row,4).fg==palette(2)
+    feed(mut s,"\rGO")
+    assert row_text(s.g.lines[0],s.suffixes,0,100)=="GOady"
 }

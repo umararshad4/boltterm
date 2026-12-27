@@ -111,3 +111,32 @@ test "long copied ASCII spans in a Unicode row flush correctly around hidden cel
     let mark=locate(s,"\u{301}",0,false) ?? Selection {}
     assert copy_range(s,mark)=="é"
 }
+
+test "compact Unicode rows match a materialized screen for all cursor and selection boundaries" {
+    let s=screen(32,2,1)
+    let dense=screen(32,2,1)
+    let input="aξXÉté界界AλÉ界\x1b[31m色\x1b[0mZ\r\nM\x1b[8m界α\x1b[28m한Y"
+    feed(mut s,input)
+    feed(mut dense,input)
+    assert s.g.lines[0].mixed && s.g.lines[1].mixed
+    for i in 0..2 { expand_row(mut dense.g.lines[i],32) }
+    for query in ["界","界界","té界","ÉTé界","aλ","É界色z","λÉ","ξx","xÉ","a","m 한","한y","α","\x01","\x00"] {
+        for from in 0..65u64 {
+            for back in [false,true] {
+                let a=locate(s,query,from,back) ?? Selection {}
+                let b=locate(dense,query,from,back) ?? Selection {}
+                assert a.anchor==b.anchor && a.end==b.end
+            }
+        }
+    }
+    for i in 0..64u64 {
+        for j in i..65u64 {
+            let span=Selection {anchor:i,end:j}
+            assert copy_range(s,span)==copy_range(dense,span)
+        }
+    }
+    let before=std.perf.heap_allocs()
+    let hit=locate(s,"ÉTé界",0,false)
+    let spent=std.perf.heap_allocs()-before
+    assert hit.is_some() && spent==0
+}

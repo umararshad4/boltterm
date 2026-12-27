@@ -1,0 +1,53 @@
+namespace boltterm
+test "resize a compact full history without rebuilding the ring or splitting discarded rows" {
+    let s=screen(96,8,800)
+    for i in 0..830u64 {
+        feed(mut s,"\x1b[36mjob ${i}\x1b[0m: running an example with color and Latin-1 café\r\n")
+    }
+    let allocated=std.perf.heap_allocs()
+    let bytes=std.perf.heap_bytes()
+    fit(mut s,80,8)
+    fit(mut s,21,8)
+    assert std.perf.heap_allocs()-allocated<32
+    assert std.perf.heap_bytes()-bytes<32768
+    let n=s.g.lines.len()
+    assert n==808
+    let tail=copy_range(s,Selection {anchor:(n-4)*21,end:n*21})
+    assert tail.contains("job 829: running an example with color and Latin-1 café")
+    feed(mut s,"\x1b[4;2H界\r\n")
+    assert cell_at(s.g.lines[live(s.g,3)],1).cp==0x754c
+}
+
+test "partial discarded rows retain styling and only keep markers on the first chunk" {
+    let s=screen(12,3,1)
+    feed(mut s,"\x1b]133;A\x07ab\x1b[31mcdefg\x1b[0m\r\nh\r\ni\r\n")
+    fit(mut s,4,3)
+    let first=s.g.lines[index(s.g,0)]
+    assert row_text(first,s.suffixes,0,4)=="efg"
+    assert !first.wrapped && !first.prompt && cell_at(first,1).fg==palette(1)
+    assert row_text(s.g.lines[index(s.g,1)],s.suffixes,0,4)=="h"
+    assert row_text(s.g.lines[index(s.g,2)],s.suffixes,0,4)=="i"
+    assert s.g.x==0 && s.g.y==2
+}
+
+test "height-only adjustments within linear scrollback reuse all retained rows" {
+    let s=screen(24,6,700)
+    for j in 0..500u64 { feed(mut s,"test ${j}\r\n") }
+    let begin=std.perf.heap_allocs()
+    for h in [4u64,6,3,5,6] { reflow(mut s.g,24,h) }
+    assert std.perf.heap_allocs()==begin
+    assert s.g.lines.len()==501 && s.g.y==5
+    assert row_text(s.g.lines[live(s.g,4)],s.suffixes,0,24)=="test 499"
+}
+
+test "wide glyphs that span a new width keep both halves and logical text" {
+    let s=screen(12,3,2)
+    feed(mut s,"abc界A\r\n")
+    fit(mut s,4,3)
+    let first=s.g.lines[index(s.g,0)]
+    let second=s.g.lines[index(s.g,1)]
+    assert first.wrapped && first.used==3 && second.used==3
+    assert cell_at(second,0).cp==0x754c && cell_at(second,1).cp==0
+    fit(mut s,12,3)
+    assert row_text(s.g.lines[index(s.g,0)],s.suffixes,0,12)=="abc界A"
+}
