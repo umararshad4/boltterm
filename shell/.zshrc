@@ -63,6 +63,36 @@ fi
 if [[ ${BOLTTERM_SMART_CD:-1} != 0 && -r $_bt_dir/navigation.zsh ]]; then
   source "$_bt_dir/navigation.zsh"
 fi
+# A Fast session binds the built-in widgets just once. Use ZLE's widget
+# aliases and in-process registry instead of a subprocess and two wrappers
+# per builtin. Custom widgets still use the plugin's own binding logic.
+function _boltterm_bind_suggestions {
+  emulate -L zsh
+  add-zsh-hook -d precmd _boltterm_bind_suggestions
+  local -A actions
+  local name action original wrapper
+  local -a ignore
+  typeset -gA _ZSH_AUTOSUGGEST_BIND_COUNTS
+  ignore=( '.*' '_*' ${_ZSH_AUTOSUGGEST_BUILTIN_ACTIONS/#/autosuggest-}
+           "${ZSH_AUTOSUGGEST_ORIGINAL_WIDGET_PREFIX}*" "$ZSH_AUTOSUGGEST_IGNORE_WIDGETS[@]" )
+  for name in $ZSH_AUTOSUGGEST_PARTIAL_ACCEPT_WIDGETS; do actions[$name]=partial_accept; done
+  for name in $ZSH_AUTOSUGGEST_EXECUTE_WIDGETS; do actions[$name]=execute; done
+  for name in $ZSH_AUTOSUGGEST_ACCEPT_WIDGETS; do actions[$name]=accept; done
+  for name in $ZSH_AUTOSUGGEST_CLEAR_WIDGETS; do actions[$name]=clear; done
+  for name in ${${(k)widgets}:#${(j:|:)~ignore}}; do
+    action=${actions[$name]:-modify}
+    original=${ZSH_AUTOSUGGEST_ORIGINAL_WIDGET_PREFIX}1-$name
+    if [[ $widgets[$name] != builtin || $widgets[.$name] != builtin ]] || ! zle -A ".$name" "$original"; then
+      _zsh_autosuggest_bind_widget "$name" "$action"
+      continue
+    fi
+    _ZSH_AUTOSUGGEST_BIND_COUNTS[$name]=1
+    wrapper=_zsh_autosuggest_bound_1_$name
+    functions[$wrapper]="_zsh_autosuggest_widget_$action ${(q)original} \$@"
+    zle -N -- "$name" "$wrapper"
+  done
+}
+
 if (( ! $+functions[_zsh_autosuggest_start] )); then
   ZSH_AUTOSUGGEST_STRATEGY=(history)
   [[ $BOLTTERM_PROFILE == fast ]] || ZSH_AUTOSUGGEST_STRATEGY+=(completion)
@@ -75,6 +105,14 @@ if (( ! $+functions[_zsh_autosuggest_start] )); then
         # widgets again before each prompt. Small in-memory histories scan
         # faster than a fork per key. Retain the async worker for large ones.
         typeset -g ZSH_AUTOSUGGEST_MANUAL_REBIND=1
+        # Leave unknown plugin APIs, custom prefixes and existing bindings alone.
+        if [[ $ZSH_AUTOSUGGEST_ORIGINAL_WIDGET_PREFIX == autosuggest-orig- ]] &&
+            (( $+parameters[widgets] && $+functions[_zsh_autosuggest_bind_widget] &&
+               $+functions[_zsh_autosuggest_widget_modify] && $+functions[_zsh_autosuggest_widget_partial_accept] &&
+               $+_ZSH_AUTOSUGGEST_BUILTIN_ACTIONS && ! $+_ZSH_AUTOSUGGEST_BIND_COUNTS &&
+               ${precmd_functions[(I)_zsh_autosuggest_start]} )); then
+          precmd_functions[(i)_zsh_autosuggest_start]=_boltterm_bind_suggestions
+        fi
         if (( ${+ZSH_AUTOSUGGEST_USE_ASYNC} )); then
           function _boltterm_suggest_mode {
             if (( HISTCMD <= 1000 )); then

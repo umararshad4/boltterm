@@ -1,0 +1,46 @@
+#!/bin/zsh -f
+# Compare the Fast binding table with the installed plugin in isolated shells.
+set -eu
+root=${BT_SHELL_ROOT:-${0:A:h:h}/shell}
+plugin="$HOME/.config/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh"
+[[ -r $plugin ]] || plugin=/opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+[[ -r $plugin ]] || { print -u2 'Missing zsh-autosuggestions'; exit 1; }
+tmp=$(mktemp -d)
+trap '/bin/rm -rf -- "$tmp"' EXIT
+mkdir -p "$tmp/.config/zsh/plugins/zsh-autosuggestions" "$tmp/state"
+ln -s "$plugin" "$tmp/.config/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh"
+for variant in plugin fast; do
+  env -i HOME="$tmp" PATH=/usr/bin:/bin ZDOTDIR="$root" TERM=xterm-256color \
+    TERM_PROGRAM=BoltTerm BOLTTERM_PROFILE=fast BOLTTERM_STATE="$tmp/state" \
+    BOLTTERM_SMART_CD=0 /bin/zsh -di -c '
+    function custom { : }
+    zle -N custom
+    if [[ $1 == plugin ]]; then
+      _zsh_autosuggest_start
+    else
+      (( ${precmd_functions[(I)_boltterm_bind_suggestions]} )) || exit 2
+      for hook in $precmd_functions; do "$hook"; done
+      (( ! ${precmd_functions[(I)_boltterm_bind_suggestions]} )) || exit 3
+    fi
+    for name in ${(ok)_ZSH_AUTOSUGGEST_BIND_COUNTS}; do
+      fn=${widgets[$name]#user:}
+      orig=${ZSH_AUTOSUGGEST_ORIGINAL_WIDGET_PREFIX}1-$name
+      (( ${+widgets[$orig]} )) || exit 4
+      print -r -- "$name ${functions[$fn]}"
+    done
+  ' -- "$variant" > "$tmp/$variant"
+done
+grep -q '^self-insert ' "$tmp/fast"
+grep -q '^custom ' "$tmp/fast"
+diff -u "$tmp/plugin" "$tmp/fast"
+print "Fast profile matches the plugin for $(grep -c . "$tmp/fast") widgets."
+
+# A user-selected original-widget prefix must retain the plugin's normal hook.
+print 'typeset -g ZSH_AUTOSUGGEST_ORIGINAL_WIDGET_PREFIX=test-original-' > "$tmp/.zshenv"
+env -i HOME="$tmp" PATH=/usr/bin:/bin ZDOTDIR="$root" TERM=xterm-256color \
+  TERM_PROGRAM=BoltTerm BOLTTERM_PROFILE=fast BOLTTERM_STATE="$tmp/state" \
+  BOLTTERM_SMART_CD=0 /bin/zsh -di -c '
+    (( ${precmd_functions[(I)_zsh_autosuggest_start]} )) || exit 5
+    for hook in $precmd_functions; do "$hook"; done
+    (( ${+widgets[test-original-1-self-insert]} ))
+  '

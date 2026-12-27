@@ -1,8 +1,11 @@
 export BLOOD_TOOLCHAIN := 0.0.23
 BLOOD ?= blood
-.PHONY: all check test jump navigation
-all: jump
-	$(BLOOD) build --release --opt 3 -o build/boltterm
+.PHONY: all release baseline check test jump navigation
+all: release
+release: jump
+	/bin/zsh -f release.zsh "$(BLOOD)"
+baseline: jump
+	$(BLOOD) build --release --opt 3 -o build/boltterm-baseline
 jump:
 	@mkdir -p build
 	cd jump && $(BLOOD) build --release --opt 3 -o ../build/bolt-jump
@@ -17,6 +20,7 @@ test: navigation
 	$(BLOOD) test --release
 .PHONY: desktop package
 desktop: all
+	/bin/zsh -f tests/fast-startup.zsh
 	build/boltterm --render-test
 	/bin/zsh -f tests/desktop.zsh
 package: all

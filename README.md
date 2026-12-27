@@ -91,6 +91,10 @@ make package
 make install
 ```
 
+`make` and `make package` build BoltTerm with full link-time optimization and profile-guided optimization. The build runs synthetic decoding, search, offscreen rendering and pane dispatch workloads, then merges their profiles with `xcrun llvm-profdata`. Training uses temporary files and adds a second compilation. The separate Smart cd helper keeps its usual release flags.
+
+For a faster development build, `make baseline` writes `build/boltterm-baseline` without replacing `build/boltterm`. See the [paired benchmark and reproduction steps](bench/pgo.md) and [Fast profile startup measurements](bench/startup.md).
+
 The terminal reads the focused PTY on an interruptible Blood task while AppKit waits for input. During bursts, a bounded pool of reusable buffers lets reading overlap with parsing and drawing. The renderer reuses one viewport and detects small changes within each row. Regular Retina text uses cached glyphs with Core Text fallback for overhangs. Shaped Unicode lines use a bounded per-surface cache. The tests compare actual pixel buffers at 1× and 2×. Compact rows share style information and can hold occasional wide characters. Dense scripts, combining marks and cursor edits can expand to full cells. Background panes have shorter read budgets. The render diagnostic checks row reuse and the desktop test checks cancellation while switching split panes.
 
 Use `/usr/bin/time -l build/boltterm --memory-bench mixed` to measure peak process memory with four full scrollback histories. Compare `--memory-bench full` with `--memory-bench varied` to measure repeated and distinct rows at the same size. Use `build/boltterm --scroll-bench` to measure scrolling and `build/boltterm --session-bench` for pane dispatch. Run `build/boltterm --resize-bench` to time full-history reflow and `build/boltterm --burst-bench` for short PTY exchanges. Use `build/boltterm --frame-bench` for the redraw and allocation checks and `build/boltterm --search-bench` for scrollback search and copy. The [benchmark notes](bench/README.md) explain each timer.
