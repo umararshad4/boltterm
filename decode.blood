@@ -193,6 +193,24 @@ priv fn scalar_run(mut s:Screen,bytes:[u8],start:u64) -> u64 {
     i
 }
 
+// Scan long ASCII runs 64 bytes at a time. A set mask bit
+// identifies the first byte for the general parser. Clamp to the row
+// margin even if a safe 64-byte load reaches into the next row.
+@inline(always)
+@overflow(wrap)
+priv fn plain_end(data:[u8],start:u64,stop:u64) -> u64 {
+    let i=start
+    while i<stop && i+64<=data.len() {
+        let lane=std.simd.u8x64.load(data,i)
+        let valid=std.simd.u8x64.wrapping_sub(lane,std.simd.u8x64.splat(32))<std.simd.u8x64.splat(95)
+        let mask=std.simd.boolx64.bitmask(valid)^std.u64.MAX
+        if mask!=0 { return std.num.min(stop,i+mask.trailing_zeros()) }
+        i+=64
+    }
+    if i>=stop { return stop }
+    print_end(data,i,stop)
+}
+
 // A run of complete printable rows can stay in the ring without touching
 // the cursor after each byte span. Leave incomplete rows to the VT parser.
 @inline(never)
@@ -202,19 +220,45 @@ priv fn plain_rows(mut s:Screen,data:[u8],start:u64) -> u64 {
     let i=start
     let at=live(s.g,s.g.y)
     if s.g.lines[at].used!=0 { return start }
+    // The ring is full and the viewport is live. In this state each row
+    // owns one write stamp and one following scroll stamp. Keep counts local
+    // and publish only after a complete prefix has been consumed.
+    let serial=s.g.serial
+    let width=s.g.w
+    let style=s.g.style
+    let total=s.g.cap
     while i<data.len() {
-        let stop=i+std.num.min(data.len()-i,s.g.w)
-        let end=print_end(data,i,stop)
+        let stop=i+std.num.min(data.len()-i,width)
+        let end=plain_end(data,i,stop)
         if end==i || end+1>=data.len() || data[end]!=13 || data[end+1]!=10 { break }
-        s.g.lines[at].uniform=s.g.style
+        if i!=start {
+            // Fuse reset_line with this replacement. Preserve any prompt
+            // marker on the initial empty row, but no recycled metadata.
+            if !s.g.lines[at].cells.is_empty() && !s.g.lines[at].text.is_empty() { s.g.lines[at].cells=[] }
+            s.g.lines[at].text.clear()
+            s.g.lines[at].runs.clear()
+            s.g.lines[at].latin=false
+            s.g.lines[at].mixed=false
+            s.g.lines[at].wrapped=false
+            s.g.lines[at].prompt=false
+            s.g.lines[at].output_start=false
+        }
+        s.g.lines[at].uniform=style
         s.g.lines[at].text.push_bytes(data[i..end])
         s.g.lines[at].used=end-i
-        touch(mut s.g,at)
-        at=s.g.base
-        scroll_one(mut s.g)
+        s.g.lines[at].rev=serial+1
+        serial+=2
+        at+=1
+        if at==total { at=0 }
         i=end+2
     }
-    if i!=start { s.graphic=data[i-3].to_u32() }
+    if i!=start {
+        s.graphic=data[i-3].to_u32()
+        s.g.scrolls+=(serial-s.g.serial)/2
+        s.g.serial=serial-1
+        s.g.base=if at+1==total { 0 } else { at+1 }
+        reset_line(mut s.g,at)
+    }
     i
 }
 
