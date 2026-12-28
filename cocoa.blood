@@ -90,6 +90,8 @@ priv extern service Mac {
     @objc("setWantsLayer:") fn use_layer(o:Obj,n:i8)
     @objc("layer") fn layer(o:Obj) -> Obj
     @objc("backingScaleFactor") fn scale(o:Obj) -> f64
+    fn parent_pid() -> i32 = "getppid"
+    @objc("orderOut:") fn order_out(o:Obj,sender:Obj)
     @objc("makeKeyAndOrderFront:") fn front(o:Obj,sender:Obj)
     @objc("toggleFullScreen:") fn full(o:Obj,sender:Obj)
     @objc("miniaturize:") fn minimise(o:Obj,sender:Obj)

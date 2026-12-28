@@ -4,6 +4,16 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
+### Added
+
+- An optional `keep_ready=on` preference prepares a fresh shell after the last window closes. Reopen from the Dock or with ⌘T. Press ⌘Q to quit fully.
+
+### Fixed
+
+- ⌘Q works while the command palette, tab picker or settings are open.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
@@ -96,7 +106,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/umararshad4/boltterm/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/umararshad4/boltterm/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/umararshad4/boltterm/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/umararshad4/boltterm/compare/v0.2.7...v0.2.8

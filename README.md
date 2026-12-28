@@ -1,4 +1,4 @@
-# BoltTerm 0.3.0
+# BoltTerm 0.4.0
 
 A native macOS terminal for Apple Silicon. The terminal emulator, PTY manager, input handling, renderer, window and benchmark workload are written in [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23). Shell profiles are zsh configuration. The app draws through AppKit, Core Text, Core Graphics and Core Animation. No web view or resident server.
 
@@ -25,6 +25,8 @@ boltterm --profile omz
 boltterm --quiet --grid 100x30
 boltterm -e /usr/bin/vim
 ```
+
+To keep BoltTerm ready between windows, add `keep_ready=on` to `~/Library/Application Support/BoltTerm/preferences` and relaunch the app from Finder or the Dock. Closing the last window ends its sessions and starts one fresh shell with your default profile in the background. That runs your shell startup files and uses memory until you quit. Click the Dock icon or press ⌘T while BoltTerm is active to reopen. Press ⌘Q to quit completely. Remove the line to disable this behavior. Direct terminal launches and `-e` commands still exit normally.
 
 The default profile is **Fast**. Press ⌘P for actions, ⇧⌘P to filter tabs by folder or number, and ⌘, for settings. The profile, font size and startup shortcuts save locally. Click the profile in the footer to change the default for new tabs. The startup shortcuts disappear when you type and stay out of scrollback. An explicit launch profile takes precedence.
 

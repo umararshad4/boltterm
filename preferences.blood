@@ -2,7 +2,7 @@ namespace boltterm
 
 // A small, non-executable settings file. Only an explicit menu action
 // updates the file. Command-line overrides remain local to the process.
-priv struct Prefs { profile:str="fast",size:u64=14,greeting:bool=true }
+priv struct Prefs { profile:str="fast",size:u64=14,greeting:bool=true,keep_ready:bool=false }
 priv fn settings_path(home:str) -> str { "$home/Library/Application Support/BoltTerm/preferences" }
 priv fn preferences(raw:str) -> Prefs {
     let p=Prefs {}
@@ -10,6 +10,7 @@ priv fn preferences(raw:str) -> Prefs {
         if line=="profile=fast" { p.profile="fast" }
         else if line=="profile=omz" { p.profile="omz" }
         else if line=="profile=personal" { p.profile="personal" }
+        else if line=="keep_ready=on" { p.keep_ready=true }
         else if line=="greeting=off" { p.greeting=false }
         else if line.starts_with("size=") {
             let n=std.num.parse_u64(line[5..line.len()]) ?? continue
@@ -38,7 +39,8 @@ priv fn remember(mut d:Desk,which:u64) needs { std.sys.Fs,Mac } {
     let saved=load_prefs(d.paths.home)
     apply_preference(mut saved,d.size.to_u64(),which)
     let toggle=if saved.greeting { "on" } else { "off" }
-    let body="profile=${saved.profile}\nsize=${saved.size}\ngreeting=$toggle\n"
+    let extra=if saved.keep_ready { "keep_ready=on\n" } else { "" }
+    let body="profile=${saved.profile}\nsize=${saved.size}\ngreeting=$toggle\n$extra"
     if (try std.sys.Fs.write_atomic(settings_path(d.paths.home),body)).is_err() {
         d.notice="Couldn’t save settings. Check folder permissions."
         d.chrome=true

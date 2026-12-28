@@ -149,14 +149,20 @@ priv fn request_close(mut d:Desk,t:u64,k:u64) needs { Mac,Pty } {
     if busy(d.tabs[t].panes[k]) && !confirm("Close this session?","A foreground job may still be running.","Close session") { return }
     close_pane(mut d,t,k)
 }
-priv fn request_quit(mut d:Desk) needs { Mac,Pty } {
+priv fn request_shutdown(mut d:Desk,close_window:bool) needs { Mac,Pty } {
     let count:u64=0
     let job=false
     for tab in d.tabs {
         count+=tab.panes.len()
         for p in tab.panes { if busy(p) { job=true } }
     }
-    if (job || count>1) && !confirm("Quit BoltTerm?","This closes all $count terminal sessions, including running jobs.","Quit") { return }
+    if job || count>1 {
+        let title=if close_window { "Close this window?" } else { "Quit BoltTerm?" }
+        let button=if close_window { "Close window" } else { "Quit" }
+        let body=if count==1 { "This closes the session and stops its running job." }
+            else { "This closes all $count terminal sessions, including running jobs." }
+        if !confirm(title,body,button) { return }
+    }
     d.quit=true
 }
 

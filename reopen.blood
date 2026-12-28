@@ -1,0 +1,93 @@
+namespace boltterm
+
+test "only opted-in GUI launches keep a fresh shell ready" {
+    assert !preferences("").keep_ready
+    let saved=preferences("profile=personal\nkeep_ready=on\n")
+    assert saved.keep_ready
+    assert keep_window_ready(saved,true,1,false,false)
+    assert !keep_window_ready(saved,false,1,false,false)
+    assert !keep_window_ready(saved,true,22,false,false)
+    assert !keep_window_ready(saved,true,1,true,false)
+    assert !keep_window_ready(saved,true,1,false,true)
+}
+
+test "parked windows only accept reopen and quit requests" {
+    assert parked_action(15,2140,0,0,0)==1
+    assert parked_action(15,2138,19,0,0)==2
+    assert parked_action(15,2138,0,0,0)==1
+    assert parked_action(10,0,0,CMD,12)==2
+    assert parked_action(10,0,0,CMD,17)==1
+    assert parked_action(10,0,0,0,17)==0
+    assert parked_action(15,2138,16,0,0)==0
+    assert parked_action(15,2138,18,0,0)==0
+    assert parked_action(1,0,0,0,0)==0
+}
+
+priv fn keep_window_ready(saved:Prefs,bundled:bool,parent:i32,command:bool,demo:bool) -> bool {
+    saved.keep_ready && bundled && parent==1 && !command && !demo
+}
+
+// AppKit calls this on the main thread, including while the event loop
+// has handed its active pane to a reader. Never borrow the desk here.
+@c_fn("boltterm_reopen")
+pub fn reopen_callback(_this:u64,_sel:u64,sender:u64,_visible:i8) -> i8 {
+    provide { Mac } {
+        let event=Mac.wake(appkit_class(c"NSEvent"),15,Point {x:0.0,y:0.0},0,0.0,0,0,2140,0,0)
+        Mac.post(Obj {raw:sender},event,1)
+    }
+    1
+}
+
+priv fn install_reopen(app:Obj) -> bool needs { Mac,Menu } {
+    let cls=Menu.allocate(Menu.object(),c"BoltTermReopenDelegate",0)
+    if cls==0 { return false }
+    let selector=Menu.selector(c"applicationShouldHandleReopen:hasVisibleWindows:")
+    if Menu.add_method(cls,selector,Menu.reopen().raw(),c"B@:@B")==0 { return false }
+    Menu.register(cls)
+    // NSApplication holds a weak delegate. Retain this one for the process.
+    Menu.delegate(app,Mac.make(Obj {raw:cls}))
+    true
+}
+
+// Do not forward stray keys or queued menu commands to a hidden terminal.
+priv const PARK_SHOW:u8=1
+priv const PARK_QUIT:u8=2
+priv fn parked_action(kind:u64,subtype:i16,value:i64,flags:u64,key:u16) -> u8 {
+    if kind==15 {
+        if subtype==2140 || (subtype==2138 && value==0) { return PARK_SHOW }
+        if subtype==2138 && value==19 { return PARK_QUIT }
+    }
+    if kind==10 && flags&CMD!=0 {
+        if key==12 { return PARK_QUIT }
+        if key==17 || key==45 { return PARK_SHOW }
+    }
+    0
+}
+
+priv fn parked_event(w:Window,ev:Obj) -> u8 needs { Mac,Menu } {
+    let kind=Mac.kind(ev)
+    if kind==15 { return parked_action(kind,Menu.subtype(ev),Menu.value(ev),0,0) }
+    if kind==10 { return parked_action(kind,0,0,Mac.mods(ev),Mac.key(ev)) }
+    Mac.send(w.app,ev)
+    0
+}
+
+priv fn prepare_reopen(w:Window,mut d:Desk,mut sc:Scene,m:Metrics,move saved:Prefs) -> bool needs { Mac,Draw,Pty,std.sys.Fs } {
+    Mac.order_out(w.win,w.app)
+    shutdown(mut d)
+    let fresh=workspace(d.paths,d.dir,saved.profile)
+    fresh.saved=move saved
+    fresh.size=fresh.saved.size.to_f64()
+    fresh.show_greeting=fresh.saved.greeting
+    fresh.w=d.w; fresh.h=d.h; fresh.scale=d.scale
+    // Keep reaping old processes and never reuse an ID from a pending event.
+    fresh.next_id=d.next_id
+    std.mem.swap(mut fresh.retired,mut d.retired)
+    d=move fresh
+    let profile=d.saved.profile.clone()
+    release_scene(mut sc)
+    sc=scene(w,d)
+    let cols=width_in(d.w-2.0*PAD,m.cw)
+    let rows=height_in(d.h-TOP-FOOT-20.0,m.ch)
+    spawn_pane(mut d,false,false,profile,[],cols,rows)
+}

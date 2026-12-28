@@ -55,7 +55,6 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
     if flags&CMD!=0 {
         if code==3 { d.mode=1; d.query=""; d.selected=false; d.caret=std.u64.MAX; d.choice=0; d.page=0; d.wheel=0.0; d.chrome=true }
         else if code==126 || code==125 { prompt_jump(mut d.tabs[t].panes[k],code==126); d.chrome=true }
-        else if code==12 { request_quit(mut d) }
         else if code==8 {
             let p=d.tabs[t].panes[k]
             copy_to_board(copy_range(p.s,p.sel))
@@ -137,6 +136,7 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
     if intercept_panel_mouse(mut d,kind) { return false }
     if !d.started && kind==10 { d.started=true; d.chrome=true }
     if (kind==10 || kind==1) && !d.notice.is_empty() { d.notice=""; d.chrome=true }
+    if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==12 { request_shutdown(mut d,false); return false }
     if kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==43 { action(w,mut d,m,27); return false }
     if kind==10 && Mac.mods(ev)&(CMD|SHIFT)==(CMD|SHIFT) && Mac.key(ev)==35 { action(w,mut d,m,28); return false }
     if kind==15 && Menu.subtype(ev)==2138 {
@@ -288,7 +288,7 @@ priv fn has_input(w:Window,mode:Obj) -> bool needs { Mac } {
     Mac.event(w.app,std.u64.MAX,Mac.until(Mac.date(),0.0),mode,0)!=0
 }
 
-priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     let profile=d.profile.clone()
     let cols=if d.cols!=0 { d.cols } else { 124u64 }
     let rows=if d.rows!=0 { d.rows } else { 29u64 }
@@ -327,15 +327,27 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
     let events=start
     let echo_until:u64=0
     let first=true
+    let resident=ready && install_reopen(w.app)
+    let parked=false
+    let closed=false
     present(w)
     if demo { std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")? }
-    while !d.quit {
+    while true {
         let pool=Mac.make(Mac.pool())
         defer Mac.drain(pool)
         let now=std.sys.Clock.now()
         if demo && now-start>7000000000 { break }
+        if d.quit {
+            // A real Quit leaves the live tabs for deferred shutdown. An
+            // exiting hidden shell must never trigger a respawn loop.
+            if !resident || parked || (!closed && !d.tabs.is_empty()) { break }
+            let saved=load_prefs(d.paths.home)
+            if !saved.keep_ready { break }
+            if !prepare_reopen(w,mut d,mut sc,m,move saved) { return 1 }
+            parked=true; closed=false
+        }
         let changed=output(mut d,mut buf,now)
-        if d.quit { break }
+        if d.quit { continue }
         if changed { last=now }
         // A temporarily empty pipe does not mean the producer has finished.
         // Coalesce visual frames while keeping parser replies independent.
@@ -421,14 +433,25 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool) -> u8 needs { Intake,std.task
             let event=Obj {raw:raw}
             // A one-shot PTY wake contains no AppKit input. Drain immediately.
             if Mac.kind(event)==15 && Menu.subtype(event)==2139 { continue }
+            if parked {
+                let choice=parked_event(w,event)
+                if choice==PARK_QUIT { break }
+                if choice==PARK_SHOW {
+                    parked=false
+                    present(w)
+                    d.chrome=true; next=0
+                }
+                Mac.update(w.app)
+                continue
+            }
             burst=handle(w,mut d,event,m)
             if burst || Mac.kind(event)==10 || Mac.kind(event)==6 || Mac.kind(event)==22 { last=std.sys.Clock.now() }
             if burst { echo_until=last+50000000 }
             if Mac.kind(event)==1 || Mac.kind(event)==2 || Mac.kind(event)==10 || Mac.kind(event)==22 { next=0 }
             Mac.update(w.app)
             if Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && Mac.hidden(w.app)==0 && now-start>100000000 {
-                request_quit(mut d)
-                if !d.quit { present(w) }
+                request_shutdown(mut d,resident)
+                if d.quit { closed=true } else { present(w) }
             }
         }
     }

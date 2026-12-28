@@ -271,5 +271,18 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     let sample=std.sys.Fs.read_text("${d.dir}/navigation-sample/boltterm-qa.txt") ?? return 23
     if sample.trim()!="BoltTerm Vim check" { return 24 }
     std.sys.Stdio.write_out("Vim alternate screen, save and restore passed\n")?
+    let old_id=d.next_id
+    let old_pid=d.tabs[0].panes[0].shell.pid
+    if !prepare_reopen(w,mut d,mut sc,m,Prefs {keep_ready:true}) { return 48 }
+    if d.tabs.len()!=1 || d.tabs[0].panes.len()!=1 || d.quit || d.mode!=0 { return 49 }
+    if !await_prompt(w,mut d,mut sc,mut m,1,"") { return 50 }
+    if d.tabs[0].panes[0].shell.pid==old_pid || sc.views[0].identity!=old_id { return 51 }
+    press(w,mut d,m,0,0,"echo fresh-shell")
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,2,"fresh-shell") { return 52 }
+    press(w,mut d,m,35,CMD,"p")
+    press(w,mut d,m,12,CMD,"q")
+    if !d.quit || d.tabs.is_empty() { return 53 }
+    std.sys.Stdio.write_out("Fresh shell, clean workspace and Quit from the palette passed\n")?
     0
 }
