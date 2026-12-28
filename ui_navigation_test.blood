@@ -97,9 +97,12 @@ test "the scroll target follows the pointer independently of keyboard focus and 
     let d=example_tabs(2)
     let right=d.tabs[1].panes.pop() ?? { assert false; return }
     d.tabs[0].panes.push(move right)
-    d.tabs[0].panes[1].rect=Rect {x:510.0,y:306.0,w:400.0,h:200.0}
+    d.tabs[0].cuts.push(Cut {first:0,second:1,stacked:false})
+    let area=Rect {x:0.0,y:0.0,w:1000.0,h:600.0}
+    arrange(mut d.tabs[0],area)
     assert pointer_target(d.tabs[0],600.0,310.0)==1 && d.tabs[0].focus==0
-    d.tabs[0].stacked=true
+    d.tabs[0].cuts[0].stacked=true
+    arrange(mut d.tabs[0],area)
     assert pointer_target(d.tabs[0],600.0,292.0)==0
     assert pointer_target(d.tabs[0],60.0,310.0)==1
     d.tabs[0].zoomed=true
@@ -121,4 +124,24 @@ test "overlay pointer gestures cannot reach clipboard or mouse-tracking sessions
     assert !intercept_panel_mouse(mut d,1) && !intercept_panel_mouse(mut d,2)
     open_panel(mut d,PANEL_TABS)
     assert intercept_panel_mouse(mut d,2) && intercept_panel_mouse(mut d,4)
+}
+
+test "closing the original pane promotes a nested sibling and preserves divider targets" {
+    let d=example_tabs(4)
+    for i in 1..4 {
+        let p=d.tabs[i].panes.pop() ?? { assert false; return }
+        d.tabs[0].panes.push(move p)
+    }
+    let tab=d.tabs.remove(0) ?? { assert false; return }
+    tab.cuts=[Cut {first:0,second:1,stacked:false},Cut {first:0,second:2,stacked:true},Cut {first:2,second:3,stacked:false}]
+    let area=Rect {x:0.0,y:0.0,w:1000.0,h:600.0}
+    arrange(mut tab,area)
+    assert divider_at(tab,245.0,420.0)==.Some(2)
+    assert divider_at(tab,250.0,100.0).is_none()
+    let _=tab.panes.remove(0) ?? { assert false; return }
+    collapse(mut tab,0)
+    arrange(mut tab,area)
+    assert tab.focus==1 && tab.panes[1].id==3 && tab.panes[1].rect.h==600.0
+    assert pointer_target(tab,40.0,20.0)==1 && pointer_target(tab,350.0,20.0)==2
+    assert pointer_target(tab,800.0,20.0)==0
 }

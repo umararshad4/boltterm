@@ -1,6 +1,6 @@
 Package {
     name: "boltterm"
-    version: "0.2.9"
+    version: "0.3.0"
     toolchain: "0.0.23"
     entry: "boltterm.main"
     ffi: Ffi { symbols: [
@@ -135,6 +135,7 @@ Package {
         "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:",
         "performWindowDragWithEvent:",
         "poll",
+        "popUpContextMenu:withEvent:forView:",
         "postEvent:atStart:",
         "proc_pidinfo",
         "read",

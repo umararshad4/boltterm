@@ -297,7 +297,7 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
         5 => add_shell(mut d,"personal",false,false,m),
         6 => add_shell(mut d,"omz",false,false,m),
         7 => add_shell(mut d,"fast",false,false,m),
-        8 => { if d.tabs[t].panes.len()==2 { refocus(mut d,1-k) } },
+        8 => { let count=d.tabs[t].panes.len(); refocus(mut d,(k+1)%count) },
         9 | 10 => prompt_jump(mut d.tabs[t].panes[k],n==9),
         11 => { clear_history(mut d.tabs[t].panes[k].s.g); d.tabs[t].panes[k].dirty=true; send_input(mut d.tabs[t].panes[k],"\x0c") },
         12 | 13 | 14 => {

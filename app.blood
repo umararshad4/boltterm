@@ -2,6 +2,7 @@ namespace boltterm
 
 priv fn activate_tab(mut d:Desk,i:u64) {
     if i>=d.tabs.len() { return }
+    d.dividing=false
     d.active=i
     d.layout=true
     d.chrome=true
@@ -20,9 +21,15 @@ priv fn refocus(mut d:Desk,i:u64) {
 priv fn add_shell(mut d:Desk,profile:str,split:bool,stacked:bool,m:Metrics) needs { Pty,std.sys.Fs } {
     let w=width_in(d.w-PAD*2.0,m.cw)
     let h=height_in(d.h-TOP-FOOT-20.0,m.ch)
+    if split {
+        let tab=d.tabs[d.active]
+        let r=tab.panes[tab.focus].rect
+        if (stacked && r.h<6.0*m.ch+12.0) || (!stacked && r.w<16.0*m.cw+20.0) {
+            d.notice="Enlarge this pane to split it"; d.chrome=true; return
+        }
+    }
     if !spawn_pane(mut d,split,stacked,profile,[],w,h) {
-        d.notice=if split && d.tabs[d.active].panes.len()>1 { "Two panes per tab · use ⌘T for another" }
-            else if d.tabs.len()>=24 { "Tab limit reached" } else { "Could not open a shell" }
+        d.notice=if !split && d.tabs.len()>=24 { "Tab limit reached" } else { "Could not open a shell" }
         d.chrome=true
     }
 }
@@ -64,7 +71,8 @@ priv fn key_down(mut d:Desk,event:Obj,m:Metrics) -> bool needs { Mac,Pty,std.sys
         else if code==2 { let profile=d.profile.clone(); add_shell(mut d,profile,true,shift,m) }
         else if code==30 || code==33 {
             let count=d.tabs.len()
-            if d.tabs[t].panes.len()==2 && !shift { refocus(mut d,1-k) }
+            let n=d.tabs[t].panes.len()
+            if n>1 && !shift { refocus(mut d,if code==30 { (k+1)%n } else { (k+n-1)%n }) }
             else { activate_tab(mut d,if code==30 { (t+1)%count } else { (t+count-1)%count }) }
         } else if code==24 || code==27 || code==29 {
             d.size=if code==29 { 14.0 } else if code==24 { std.num.min(d.size+1.0,30.0) } else { std.num.max(d.size-1.0,9.0) }
@@ -133,7 +141,10 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
     if kind==10 && Mac.mods(ev)&(CMD|SHIFT)==(CMD|SHIFT) && Mac.key(ev)==35 { action(w,mut d,m,28); return false }
     if kind==15 && Menu.subtype(ev)==2138 {
         let n=Menu.value(ev)
-        if n>=0 && n<=31 { action(w,mut d,m,n.to_u64()) }
+        let tab=d.tabs[d.active]
+        if n>=0 && (n<32 || n.to_u64()/32==tab.panes[tab.focus].id) {
+            action(w,mut d,m,n.to_u64()%32)
+        }
         return false
     }
     if d.mode==0 && kind==10 && Mac.mods(ev)&CMD!=0 && Mac.key(ev)==36 {

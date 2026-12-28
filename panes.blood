@@ -5,38 +5,73 @@ priv struct Pane {
     rect:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0}, scrolled:f64=0.0,
     batch:u64=0,answering:bool=false,sync_start:u64=0, dirty:bool=true, last_output:u64=0
 }
-priv struct Tab { panes:Vec<Pane>,focus:u64=0,zoomed:bool=false,stacked:bool=false, split:f64=0.5 }
+priv struct Tab { panes:Vec<Pane>,focus:u64=0,zoomed:bool=false,cuts:Vec<Cut>=[] }
 priv struct Desk {
     readiness:Readiness=Readiness {},tabs:Vec<Tab>,active:u64=0,next_id:u64=1,paths:Paths,dir:str,profile:str,
     w:f64=1090.0,h:f64=710.0,size:f64=14.0,scale:f64=2.0,focused:bool=true,
     layout:bool=true,chrome:bool=true,quit:bool=false,retired:Vec<i32>,
     notice:str="",mode:u8=0,panel:u8=0,selected:bool=false,caret:u64=std.u64.MAX,query:str="",choice:u64=0,page:u64=0,wheel:f64=0.0,anchor:u64=0,dragging:bool=false,
-    panel_left:bool=false,panel_right:bool=false,dividing:bool=false,hover:i64= -1,flash:u64=0,show_greeting:bool=true,started:bool=false,saved:Prefs=Prefs {},
+    panel_left:bool=false,panel_right:bool=false,dividing:bool=false,divider_index:u64=0,hover:i64= -1,flash:u64=0,show_greeting:bool=true,started:bool=false,saved:Prefs=Prefs {},
     cols:u64=0,rows:u64=0
 }
 priv fn workspace(paths:Paths,dir:str,profile:str) -> Desk {
     Desk {tabs:[],paths:paths.clone(),dir:dir.clone(),profile:profile.clone(),retired:[]}
 }
-priv fn bounds(d:Desk,k:u64) -> Rect {
-    let area=Rect {x:PAD,y:TOP+10.0,w:d.w-2.0*PAD,h:d.h-TOP-FOOT-20.0}
-    let tab=d.tabs[d.active]
-    if tab.panes.len()==1 || tab.zoomed { return area }
-    if tab.stacked {
-        let mid=std.f64.floor(area.h*tab.split)
-        if k==0 { area.h=mid-6.0 }
-        else { area.y+=mid+6.0; area.h-=mid+6.0 }
-    } else {
-        let mid=std.f64.floor(area.w*tab.split)
-        if k==0 { area.w=mid-10.0 }
-        else { area.x+=mid+10.0; area.w-=mid+10.0 }
+// Replay cuts in creation order. Each split keeps the original pane on
+// the left or top and introduces one new pane on the right or bottom.
+priv struct Cut {
+    first:u64,second:u64,stacked:bool,ratio:f64=0.5,
+    area:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0},
+    line:Rect=Rect {x:0.0,y:0.0,w:1.0,h:1.0}
+}
+priv fn arrange(mut tab:Tab,area:Rect) {
+    for p in mut tab.panes { p.rect=area }
+    if tab.zoomed { return }
+    for cut in mut tab.cuts {
+        let a=tab.panes[cut.first].rect
+        cut.area=a
+        let b=a
+        if cut.stacked {
+            let mid=std.f64.floor(a.h*cut.ratio)
+            cut.line=Rect {x:a.x,y:a.y+mid,w:a.w,h:1.0}
+            b.y+=mid+6.0; b.h=std.num.max(1.0,b.h-mid-6.0)
+            a.h=std.num.max(1.0,mid-6.0)
+        } else {
+            let mid=std.f64.floor(a.w*cut.ratio)
+            cut.line=Rect {x:a.x+mid,y:a.y,w:1.0,h:a.h}
+            b.x+=mid+10.0; b.w=std.num.max(1.0,b.w-mid-10.0)
+            a.w=std.num.max(1.0,mid-10.0)
+        }
+        tab.panes[cut.first].rect=a
+        tab.panes[cut.second].rect=b
     }
-    area
+}
+
+// The last cut touching a leaf is its parent. Promote its sibling,
+// keeping any subsequent subdivisions of that sibling intact.
+priv fn collapse(mut tab:Tab,k:u64) {
+    let i=tab.cuts.len()
+    while i>0 {
+        i-=1
+        if tab.cuts[i].first!=k && tab.cuts[i].second!=k { continue }
+        let parent=tab.cuts.remove(i) ?? return
+        let sibling=if parent.first==k { parent.second } else { parent.first }
+        if tab.focus==k { tab.focus=sibling }
+        for cut in mut tab.cuts {
+            if cut.first==k { cut.first=sibling }
+            if cut.second==k { cut.second=sibling }
+            if cut.first>k { cut.first-=1 }
+            if cut.second>k { cut.second-=1 }
+        }
+        if tab.focus>k { tab.focus-=1 }
+        return
+    }
 }
 priv fn slots(tab:Tab) -> u64 { if tab.zoomed { 1 } else { tab.panes.len() } }
 priv fn slot_index(tab:Tab,slot:u64) -> u64 { if tab.zoomed { tab.focus } else { slot } }
 priv fn toggle_zoom(mut d:Desk) {
     let t=d.active
-    if d.tabs[t].panes.len()==2 {
+    if d.tabs[t].panes.len()>1 {
         d.tabs[t].zoomed=!d.tabs[t].zoomed
         d.layout=true; d.dragging=false; d.dividing=false
     } else { d.notice="Split this tab first with ⌘D" }
@@ -51,7 +86,7 @@ priv fn height_in(h:f64,ch:f64) -> u64 {
     std.num.min(400,(h/ch).to_u64())
 }
 priv fn spawn_pane(mut d:Desk,split:bool,stacked:bool,profile:str,cmd:Vec<str>,cols:u64,rows:u64) -> bool needs { Pty,std.sys.Fs } {
-    if (split && (d.tabs.is_empty() || d.tabs[d.active].panes.len()>1)) || (!split && d.tabs.len()>=24) { return false }
+    if (split && d.tabs.is_empty()) || (!split && d.tabs.len()>=24) { return false }
     if !shell_env(profile,d.paths) { return false }
     let cwd=if d.tabs.is_empty() { d.dir.clone() } else {
         let tab=d.tabs[d.active]
@@ -62,10 +97,12 @@ priv fn spawn_pane(mut d:Desk,split:bool,stacked:bool,profile:str,cmd:Vec<str>,c
     let pane=Pane { shell:move sh,s:screen(cols,rows,10000),id:d.next_id,profile:if cmd.is_empty() { profile.clone() } else { "exec" } }
     d.next_id+=1
     if split {
-        d.tabs[d.active].stacked=stacked
+        let first=d.tabs[d.active].focus
+        let second=d.tabs[d.active].panes.len()
+        d.tabs[d.active].cuts.push(Cut {first:first,second:second,stacked:stacked})
+        d.tabs[d.active].zoomed=false
         d.tabs[d.active].panes.push(move pane)
-        d.tabs[d.active].focus=1
-        d.tabs[d.active].split=0.5
+        d.tabs[d.active].focus=second
     } else {
         d.active=d.tabs.len()
         d.tabs.push(Tab {panes:[move pane]})
@@ -82,8 +119,8 @@ priv fn close_pane(mut d:Desk,tab:u64,k:u64) needs { Pty } {
         let _=d.tabs.remove(tab) ?? return
         if d.tabs.is_empty() { d.quit=true; return }
         if d.active>tab || d.active==d.tabs.len() { d.active-=1 }
-    } else { d.tabs[tab].focus=0; d.tabs[tab].zoomed=false }
-    d.chrome=true; d.layout=true; d.mode=0; d.panel=0; d.dragging=false
+    } else { collapse(mut d.tabs[tab],k); d.tabs[tab].zoomed=false }
+    d.chrome=true; d.layout=true; d.mode=0; d.panel=0; d.dragging=false; d.dividing=false
 }
 priv fn reap(mut d:Desk) needs { Pty } {
     let i=d.retired.len()

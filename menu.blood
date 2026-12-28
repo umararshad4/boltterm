@@ -4,6 +4,7 @@ namespace boltterm
 // into a borrowed workspace from an Objective-C callback.
 priv extern service Menu {
     @objc_class("NSObject") fn object() -> Obj
+    @objc("popUpContextMenu:withEvent:forView:") fn popup(cls:Obj,group:Obj,event:Obj,view:Obj)
     @objc("addItem:") fn insert(o:Obj,item:Obj)
     @objc("setSubmenu:") fn submenu(o:Obj,sub:Obj)
     @objc("setMainMenu:") fn main(o:Obj,menu:Obj)
@@ -40,7 +41,7 @@ priv fn submenu(parent:Obj,title:str) -> Obj needs { Mac,Menu } {
     group
 }
 priv fn menu_item(group:Obj,target:Obj,id:u64,key:str,flags:u64) needs { Menu,Mac } {
-    let item=Menu.add(group,ns(action_name(id)),Menu.selector(c"invoke:"),ns(key))
+    let item=Menu.add(group,ns(action_name(id%32)),Menu.selector(c"invoke:"),ns(key))
     Menu.set_tag(item,id.to_i64())
     Menu.target(item,target)
     Menu.flags(item,flags)
@@ -92,4 +93,26 @@ priv fn menu_bar(app:Obj) needs { Mac,Menu } {
     menu_item(view,target,17,"f",CMD|CTRL)
     Menu.main(app,main)
     Mac.release(main)
+}
+
+// The shell may exit while AppKit tracks the menu. Bind each queued
+// command to the clicked pane so it cannot close or paste into a neighbor.
+priv fn pane_menu(view:Obj,event:Obj,pane_id:u64,multiple:bool,selected:bool) needs { Mac,Menu } {
+    let target=Mac.make(appkit_class(c"BoltTermMenuTarget"))
+    defer Mac.release(target)
+    let group=Mac.make(appkit_class(c"NSMenu"))
+    defer Mac.release(group)
+    let base=pane_id*32
+    menu_item(group,target,base+1,"d",CMD)
+    menu_item(group,target,base+2,"d",CMD|SHIFT)
+    if multiple { menu_item(group,target,base+31,"\r",CMD) }
+    Menu.insert(group,Menu.separator(appkit_class(c"NSMenuItem")))
+    if selected { menu_item(group,target,base+15,"c",CMD) }
+    menu_item(group,target,base+16,"v",CMD)
+    Menu.insert(group,Menu.separator(appkit_class(c"NSMenuItem")))
+    let close=Menu.add(group,ns(if multiple { "Close pane" } else { "Close tab" }),Menu.selector(c"invoke:"),ns("w"))
+    Menu.set_tag(close,(base+18).to_i64())
+    Menu.target(close,target)
+    Menu.flags(close,CMD)
+    Menu.popup(appkit_class(c"NSMenu"),group,event,view)
 }

@@ -6,9 +6,9 @@ priv const MUTED:u32=0xa3afbf
 priv const BRIGHT:u32=0xeff4fa
 
 priv struct Scene {
-    top:Canvas,foot:Canvas,views:Vec<Surface>,divider:Option<Canvas>=.None,
+    top:Canvas,foot:Canvas,views:Vec<Surface>,dividers:Vec<Canvas>=[],
     hints:Option<Canvas>=.None,popup:Option<Canvas>=.None,shade:Option<Canvas>=.None,bars:Vec<Canvas>,
-    height:f64=0.0,size:f64=0.0,scale:f64=0.0,split:f64=0.0,stacked:bool=false
+    height:f64=0.0,size:f64=0.0,scale:f64=0.0
 }
 priv fn scene(ui:Window,d:Desk) -> Scene needs { Mac,Draw } {
     let top=canvas(ui.root,Rect {x:0.0,y:d.h-TOP,w:d.w,h:TOP},d.scale)
@@ -20,7 +20,7 @@ priv fn release_scene(mut sc:Scene) needs { Draw,Mac } {
     if sc.hints is .Some(c) { dispose(c) }
     if sc.popup is .Some(c) { dispose(c) }
     if sc.shade is .Some(c) { dispose(c) }
-    if sc.divider is .Some(c) { dispose(c) }
+    for c in sc.dividers { dispose(c) }
     for c in sc.bars { dispose(c) }
     for v in mut sc.views { clear_surface(mut v) }
 }
@@ -31,8 +31,9 @@ priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Dr
     // Switching tabs with matching geometry needs a different grid but
     // can keep the layer tree, bitmaps, scrollbar and snapshot capacity.
     let reuse=sc.top.width==d.w && sc.height==d.h && sc.size==m.size &&
-        sc.scale==d.scale && sc.bars.len()==count && (count==1 ||
-        sc.stacked==d.tabs[tab].stacked && sc.split==d.tabs[tab].split)
+        sc.scale==d.scale && sc.bars.len()==count && count==1
+    let pane_area=Rect {x:PAD,y:TOP+10.0,w:d.w-2.0*PAD,h:d.h-TOP-FOOT-20.0}
+    arrange(mut d.tabs[tab],pane_area)
     if !reuse {
         // A small drag often changes the origin or padding without changing
         // the terminal grid. Preserve the matching pane surfaces in that case.
@@ -47,14 +48,13 @@ priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Dr
         }
         if !retained.is_empty() { sc.views=move retained }
         sc.height=d.h; sc.size=m.size; sc.scale=d.scale
-        sc.stacked=d.tabs[tab].stacked; sc.split=d.tabs[tab].split
+        while sc.views.len()<count { sc.views.push(surface()) }
     }
     for slot in 0..count {
         let i=slot_index(d.tabs[tab],slot)
-        let r=bounds(d,i)
+        let r=d.tabs[tab].panes[i].rect
         let w=width_in(r.w,m.cw)
         let h=height_in(r.h,m.ch)
-        d.tabs[tab].panes[i].rect=r
         if d.tabs[tab].panes[i].s.g.w!=w || d.tabs[tab].panes[i].s.g.h!=h {
             fit(mut d.tabs[tab].panes[i].s,w,h)
             let _=resize_pty(d.tabs[tab].panes[i].shell,w,h)
@@ -72,14 +72,15 @@ priv fn resize_scene(mut sc:Scene,ui:Window,mut d:Desk,m:Metrics) needs { Mac,Dr
         let bar=canvas(ui.root,Rect {x:r.x+r.w+2.0,y:d.h-r.y-r.h,w:4.0,h:r.h},d.scale)
         Mac.hide(bar.layer,1)
         sc.bars.push(bar)
-        if slot==1 {
-            let stacked=d.tabs[tab].stacked
-            let rect=if stacked { Rect {x:PAD,y:d.h-r.y+5.0,w:r.w,h:1.0} }
-                else { Rect {x:r.x-10.0,y:d.h-r.y-r.h,w:1.0,h:r.h} }
+    }
+    if count>1 {
+        for cut in d.tabs[tab].cuts {
+            let rect=cut.line
+            rect.y=d.h-rect.y-rect.h
             let divider=canvas(ui.root,rect,d.scale)
             box(divider,0.0,0.0,rect.w,rect.h,RULE)
             show(divider)
-            sc.divider=.Some(divider)
+            sc.dividers.push(divider)
         }
     }
     d.layout=false
@@ -111,8 +112,8 @@ priv fn draw_tab_strip(c:Canvas,d:Desk) needs { Mac,Draw } {
         let tab=d.tabs[i]
         let pane=tab.panes[tab.focus]
         let ink=if current { ACCENT } else { MUTED }
-        if tab.panes.len()==2 {
-            window_icon(c,x+10.0,19.0,tab.stacked,!tab.zoomed,ink,fill)
+        if tab.panes.len()>1 {
+            window_icon(c,x+10.0,19.0,tab.cuts[0].stacked,!tab.zoomed,ink,fill)
         } else {
             ui_label(c,"›",x+11.0,20.0,17.0,ink,true)
             box(c,x+18.0,20.5,6.0,1.5,ink)
@@ -122,9 +123,9 @@ priv fn draw_tab_strip(c:Canvas,d:Desk) needs { Mac,Draw } {
         if current {
             if d.hover== -10 { pill(c,x+step-31.0,15.0,21.0,21.0,6.0,0x434d5b) }
             ui_label(c,"×",x+step-25.5,20.5,15.0,if d.hover== -10 { BRIGHT } else { MUTED },false)
-            if tab.panes.len()==2 {
+            if tab.panes.len()>1 {
                 // Show which side of the split currently owns the keyboard.
-                let span=(step-28.0)/2.0
+                let span=(step-28.0)/tab.panes.len().to_f64()
                 pill(c,x+12.0+tab.focus.to_f64()*span,8.0,span,2.0,1.0,ink)
             }
         }
@@ -178,7 +179,7 @@ priv fn hover_hint(d:Desk) -> str {
         -2=>"New tab   ⌘T", -3=>"Split right   ⌘D     Split below   ⇧⌘D", -4=>"Command palette   ⌘P",
         -5=>"Find in scrollback   ⌘F", -6=>"Switch tab   ⇧⌘P", -7=>"Settings   ⌘,",
         -8=>if d.tabs[d.active].zoomed { "Restore split   ⌘↩" } else { "Switch pane   ⌘]" }, -9=>"Jump to latest output",
-        -10=>if d.tabs[d.active].panes.len()==2 { "Close focused pane   ⌘W" } else { "Close tab   ⌘W" },
+        -10=>if d.tabs[d.active].panes.len()>1 { "Close focused pane   ⌘W" } else { "Close tab   ⌘W" },
         -11=>"Previous match   ⇧↵", -12=>"Next match   ↵", -13=>"Close Find   Esc", _=>"",
     }
 }
@@ -206,7 +207,7 @@ priv fn draw_footer(f:Canvas,d:Desk) needs { Mac,Draw } {
     let prominent=!d.notice.is_empty() || !hint.is_empty()
     let tools= !prominent || d.w>680.0 || d.hover== -8 || d.hover== -9
     let scrolling=g.offset!=0 || g.fraction>0.0
-    let flag=if scrolling { "↓ Latest" } else if tab.zoomed { "Restore  ⌘↩" } else if tab.panes.len()==2 { "Pane ${tab.focus+1} of 2" }
+    let flag=if scrolling { "↓ Latest" } else if tab.zoomed { "Restore  ⌘↩" } else if tab.panes.len()>1 { "Pane ${tab.focus+1} of ${tab.panes.len()}" }
         else if p.s.alt { "Alternate" } else if p.s.exit_code!=0 { "Exit ${p.s.exit_code}" } else { "UTF-8" }
     let room=d.w-end-(if tools { 212.0 } else { 120.0 })
     caption(f,loc,end+19.0,10.0,room,11.5,if prominent { BRIGHT } else { MUTED },false,!prominent || d.hover>=0)

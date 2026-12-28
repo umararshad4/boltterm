@@ -32,7 +32,7 @@ priv fn hit_chrome(d:Desk,x:f64,y:f64) -> i64 {
     if x>=7.0 && x<=profile_end(p.profile) { return -7 }
     if x>=d.w-188.0 && x<=d.w-100.0 {
         if p.s.g.offset>0 || p.s.g.fraction>0.0 { return -9 }
-        if tab.panes.len()==2 { return -8 }
+        if tab.panes.len()>1 { return -8 }
     }
     -1
 }
@@ -65,29 +65,35 @@ priv fn scroll_input(mut p:Pane,delta:f64,precise:bool,m:Metrics,point:Point,ove
     } else { scroll(mut p,n) }
 }
 
-priv fn divider_distance(tab:Tab,x:f64,y:f64) -> f64 {
-    let r=tab.panes[1].rect
-    if tab.stacked { y-r.y+6.0 } else { x-r.x+10.0 }
+priv fn divider_at(tab:Tab,x:f64,y:f64) -> Option<u64> {
+    for i in 0..tab.cuts.len() {
+        let r=tab.cuts[i].line
+        if x>=r.x-5.0 && x<=r.x+r.w+5.0 && y>=r.y-5.0 && y<=r.y+r.h+5.0 { return .Some(i) }
+    }
+    .None
 }
 priv fn pointer_target(tab:Tab,x:f64,y:f64) -> u64 {
-    if tab.zoomed || tab.panes.len()==1 { return tab.focus }
-    if divider_distance(tab,x,y)>=0.0 { 1 } else { 0 }
+    if tab.zoomed || tab.cuts.is_empty() { return tab.focus }
+    let k=tab.cuts[0].first
+    for cut in tab.cuts {
+        if cut.first==k && (if cut.stacked { y>=cut.line.y } else { x>=cut.line.x }) { k=cut.second }
+    }
+    k
 }
 priv fn update_cursor(tab:Tab,x:f64,y:f64,h:f64,hover:i64) needs { Mac } {
     let cursors=appkit_class(c"NSCursor")
     if hover!= -1 { Mac.set_cursor(Mac.hand(cursors)); return }
     if y<TOP || y>=h-FOOT { Mac.set_cursor(Mac.arrow(cursors)); return }
-    if !tab.zoomed && tab.panes.len()==2 {
-        let dist=divider_distance(tab,x,y)
-        if dist>= -5.0 && dist<=5.0 {
-            Mac.set_cursor(if tab.stacked { Mac.resize_rows(cursors) } else { Mac.resize_columns(cursors) })
+    if !tab.zoomed && tab.panes.len()>1 {
+        if divider_at(tab,x,y) is .Some(i) {
+            Mac.set_cursor(if tab.cuts[i].stacked { Mac.resize_rows(cursors) } else { Mac.resize_columns(cursors) })
             return
         }
     }
     Mac.set_cursor(Mac.ibeam(cursors))
 }
 
-priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { Mac,Pty,std.sys.Fs } {
+priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { Menu,Mac,Pty,std.sys.Fs } {
     let point=Mac.location(ev)
     let x=point.x; let y=d.h-point.y
     let flags=Mac.mods(ev)
@@ -132,7 +138,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         else if hover== -8 && d.tabs[t].zoomed { toggle_zoom(mut d) }
         else if hover== -8 {
             let k=d.tabs[t].focus
-            refocus(mut d,1-k)
+            let n=d.tabs[t].panes.len(); refocus(mut d,(k+1)%n)
         } else if hover== -9 {
             let k=d.tabs[t].focus
             let lines=d.tabs[t].panes[k].s.g.offset
@@ -142,20 +148,23 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         return true
     }
     if (y<TOP || y>=d.h-FOOT) && !d.dragging && !d.dividing { return true }
-    if d.tabs[t].panes.len()==2 && !d.tabs[t].zoomed {
-        let stacked=d.tabs[t].stacked
-        let a=divider_distance(d.tabs[t],x,y)
-        if kind==1 && a>= -5.0 && a<=5.0 {
-            if Mac.clicks(ev)>=2 { d.tabs[t].split=0.5; d.layout=true }
-            else { d.dividing=true }
+    if d.tabs[t].panes.len()>1 && !d.tabs[t].zoomed {
+        if kind==1 && divider_at(d.tabs[t],x,y) is .Some(i) {
+            if Mac.clicks(ev)>=2 { d.tabs[t].cuts[i].ratio=0.5; d.layout=true }
+            else { d.dividing=true; d.divider_index=i }
             return true
         }
-        if kind==6 && d.dividing {
-            let frac=if stacked { (y-TOP-10.0)/(d.h-TOP-FOOT-20.0) } else { (x-PAD)/(d.w-2.0*PAD) }
-            d.tabs[t].split=std.num.clamp(frac,0.2,0.8); d.layout=true
+        if kind==6 && d.dividing && d.divider_index<d.tabs[t].cuts.len() {
+            let i=d.divider_index
+            let r=d.tabs[t].cuts[i].area
+            let frac=if d.tabs[t].cuts[i].stacked { (y-r.y)/r.h } else { (x-r.x)/r.w }
+            d.tabs[t].cuts[i].ratio=std.num.clamp(frac,0.2,0.8); d.layout=true
             return true
         }
-        if kind==1 { refocus(mut d,if a>=0.0 { 1 } else { 0 }) }
+        if kind==1 || kind==3 {
+            let target=pointer_target(d.tabs[t],x,y)
+            refocus(mut d,target)
+        }
     }
     // A trackpad gesture may scroll another session without redirecting typing.
     let k=if kind==22 { pointer_target(d.tabs[t],x,y) } else { d.tabs[t].focus }
@@ -173,6 +182,11 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         if kind==6 && mouse<1002 { return true }
         let button=match kind { 3 | 4 => 2u64, 6 => 32u64, 5 => 35u64, _ => 0u64 }
         send(mut d.tabs[t].panes[k].shell,mouse_packet(button,col,row,kind==2 || kind==4))
+        return true
+    }
+    if kind==3 || (kind==1 && flags&CTRL!=0) {
+        let sel=d.tabs[t].panes[k].sel
+        pane_menu(ui.view,ev,d.tabs[t].panes[k].id,d.tabs[t].panes.len()>1,sel.anchor!=sel.end)
         return true
     }
     if kind==1 || (kind==6 && d.dragging) {
@@ -196,12 +210,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         d.tabs[t].panes[k].dirty=true
         return true
     }
-    if kind==3 && d.tabs[t].panes[k].sel.anchor!=d.tabs[t].panes[k].sel.end {
-        let p=d.tabs[t].panes[k]
-        copy_to_board(copy_range(p.s,p.sel))
-        return true
-    }
-    kind==2 || kind==5 || kind==6
+    kind==2 || kind==4 || kind==5 || kind==6
 }
 test "pointer coordinates clamp outside of panes" {
     assert within(-20.0,9.0,10)==0 && within(90.0,9.0,10)==9

@@ -4,6 +4,14 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- Right-click or Control-click a pane to split right, split below, zoom, copy a selection, paste or close it. Hold Shift to open the menu when a terminal program captures the mouse.
+- Split an existing pane again while space allows. Drag each divider independently, double-click to center it, or close a pane to expand its sibling.
+- Cycle through panes with ⌘[ and ⌘]. The footer shows the current pane and total.
+
 ## [0.2.9] - 2026-12-29
 
 ### Fixed
@@ -88,7 +96,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.9...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/umararshad4/boltterm/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/umararshad4/boltterm/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/umararshad4/boltterm/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/umararshad4/boltterm/compare/v0.2.0...v0.2.7

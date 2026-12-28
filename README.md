@@ -1,4 +1,4 @@
-# BoltTerm 0.2.9
+# BoltTerm 0.3.0
 
 A native macOS terminal for Apple Silicon. The terminal emulator, PTY manager, input handling, renderer, window and benchmark workload are written in [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23). Shell profiles are zsh configuration. The app draws through AppKit, Core Text, Core Graphics and Core Animation. No web view or resident server.
 
@@ -73,6 +73,8 @@ A zsh hook appends visits to `~/Library/Application Support/BoltTerm/directories
 | Close current pane or tab | ⌘W |
 | Quit all sessions | ⌘Q |
 
+Right-click or Control-click a pane to split it right or below, zoom it, or close it. Hold Shift while right-clicking when a terminal program captures mouse input. Closing a pane expands its sibling.
+
 The trackpad scrolls in device pixels. BoltTerm keeps already-drawn rows and paints text as it enters the viewport. A mouse wheel scrolls by line. Full-screen programs can take over scrolling. In the palette, scroll or use the arrow keys, Page Up and Page Down. In Find, use ↑ and ↓ or click the arrow controls. Both input fields support ⌘A, paste and Unicode-aware cursor movement.
 
 Scrolling over a pane keeps keyboard focus where you left it. Drag past a pane’s edge to extend a selection into scrollback. The last-output shortcut uses OSC 133 command boundaries and requires both ends of the completed output in history. If the range is incomplete the clipboard is left alone. The local folder shortcut uses the shell process on this Mac, including when connected over SSH.
@@ -105,4 +107,4 @@ The local package is ad-hoc signed. Apple notarization and a Developer ID signat
 
 ## Scope
 
-Up to 24 tabs and two panes per tab. The main screen keeps 10,000 scrollback rows per pane. Find matches displayed rows using ASCII case folding. The renderer handles truecolor, ANSI, UTF-8, wide and combining glyphs, alternate screens, mouse reporting, bracketed paste and synchronized updates. Compatibility with every xterm escape sequence, bidirectional text, IME composition, graphics extensions and screen reader workflows has not been established. Large scrollbacks, rapid resizing and many busy sessions can cost memory and frame time.
+Up to 24 tabs. Split any pane again while space allows. The main screen keeps 10,000 scrollback rows per pane. Find matches displayed rows using ASCII case folding. The renderer handles truecolor, ANSI, UTF-8, wide and combining glyphs, alternate screens, mouse reporting, bracketed paste and synchronized updates. Compatibility with every xterm escape sequence, bidirectional text, IME composition, graphics extensions and screen reader workflows has not been established. Large scrollbacks, rapid resizing and many busy sessions can cost memory and frame time.

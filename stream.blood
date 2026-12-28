@@ -149,7 +149,7 @@ priv fn stream_eligible(d:Desk,w:Window,m:Metrics) -> bool needs { Mac } {
     let p=tab.panes[tab.focus]
     if p.s.g.offset!=0 || p.s.g.fraction!=0.0 || p.sel.anchor!=p.sel.end || p.sync_start!=0
         || p.s.suffixes.len()>256 || !p.shell.queue.is_empty() { return false }
-    if !tab.zoomed && tab.panes.len()==2 && tab.panes[1-tab.focus].dirty { return false }
+    if !tab.zoomed { for i in 0..tab.panes.len() { if i!=tab.focus && tab.panes[i].dirty { return false } } }
     let rect=Mac.bounds(w.view)
     rect.w==d.w && rect.h==d.h && d.scale==Mac.scale(w.win)
 }
