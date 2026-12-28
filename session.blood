@@ -24,6 +24,9 @@ priv fn shell_env(profile:str,paths:Paths) -> bool needs { Pty,std.sys.Fs } {
             Pty.env(c"BOLTTERM_PROFILE",std.ffi.CStr.from_str(profile) ?? return false,1)!=0 ||
             Pty.env(c"ZDOTDIR",std.ffi.CStr.from_str(root) ?? return false,1)!=0 { return false }
     }
+    // macOS reads allocator tuning at process startup. Keep it out of PTY children.
+    if Pty.unset(c"MallocMaxMagazines")!=0 || Pty.unset(c"MallocNanoZone")!=0 ||
+        Pty.unset(c"MallocSpaceEfficient")!=0 { return false }
     let _=Pty.unset(c"LINES")
     let _=Pty.unset(c"COLUMNS")
     true

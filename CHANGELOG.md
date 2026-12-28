@@ -4,6 +4,16 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-29
+
+### Fixed
+
+- Prevent repeated “malloc: Maximum magazines set to 1” messages when opening shells or running commands from a memory-tuned BoltTerm process.
+
+### Changed
+
+- Release builds now use profile-guided optimization and full link-time optimization. The Fast profile sets up autosuggestion bindings with fewer subprocesses.
+
 ## [0.2.8] - 2026-12-27
 
 ### Added
@@ -78,7 +88,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.2.9...HEAD
+[0.2.9]: https://github.com/umararshad4/boltterm/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/umararshad4/boltterm/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/umararshad4/boltterm/compare/v0.2.0...v0.2.7
 [0.2.0]: https://github.com/umararshad4/boltterm/compare/v0.1.0...v0.2.0
