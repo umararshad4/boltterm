@@ -180,6 +180,7 @@ priv fn hover_hint(d:Desk) -> str {
         -5=>"Find in scrollback   ⌘F", -6=>"Switch tab   ⇧⌘P", -7=>"Settings   ⌘,",
         -8=>if d.tabs[d.active].zoomed { "Restore split   ⌘↩" } else { "Switch pane   ⌘]" }, -9=>"Jump to latest output",
         -10=>if d.tabs[d.active].panes.len()>1 { "Close focused pane   ⌘W" } else { "Close tab   ⌘W" },
+        -14=>"BoltTerm ${d.update_tag} available · View release",
         -11=>"Previous match   ⇧↵", -12=>"Next match   ↵", -13=>"Close Find   Esc", _=>"",
     }
 }
@@ -218,6 +219,11 @@ priv fn draw_footer(f:Canvas,d:Desk) needs { Mac,Draw } {
         caption(f,flag,d.w-180.0,10.0,78.0,11.5,tone,false,false)
     }
     box(f,d.w-96.0,8.0,1.0,12.0,RULE)
+    if !d.update_tag.is_empty() {
+        pill(f,d.w-87.0,3.0,78.0,22.0,6.0,if d.hover== -14 { 0x255344 } else { 0x1b3832 })
+        ui_label(f,"Update ↗",d.w-76.0,10.0,11.5,ACCENT,true)
+        return
+    }
     let size=make_line(Draw.ui(appkit_class(c"NSFont"),11.5,0.0),"${g.w} × ${g.h}",MUTED)
     defer Draw.free(size)
     Draw.position(f.context,d.w-16.0-std.f64.ceil(Draw.advance_line(size,0,0,0)),10.0)

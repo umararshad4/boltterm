@@ -4,6 +4,7 @@ namespace boltterm
 // into a borrowed workspace from an Objective-C callback.
 priv extern service Menu {
     @objc("setDelegate:") fn delegate(app:Obj,target:Obj)
+    @c_symbol("boltterm_close_window") fn close_window() -> std.ffi.CFn<fn(u64,u64,u64) -> i8>
     @c_symbol("boltterm_reopen") fn reopen() -> std.ffi.CFn<fn(u64,u64,u64,i8) -> i8>
     @objc_class("NSObject") fn object() -> Obj
     @objc("popUpContextMenu:withEvent:forView:") fn popup(cls:Obj,group:Obj,event:Obj,view:Obj)

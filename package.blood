@@ -1,6 +1,6 @@
 Package {
     name: "boltterm"
-    version: "0.4.0"
+    version: "0.5.0"
     toolchain: "0.0.23"
     entry: "boltterm.main"
     ffi: Ffi { symbols: [
@@ -87,6 +87,7 @@ Package {
         "begin",
         "boltterm_menu",
         "boltterm_reopen",
+        "boltterm_close_window",
         "getppid",
         "orderOut:",
         "setDelegate:",
@@ -114,6 +115,16 @@ Package {
         "flush",
         "fontWithName:size:",
         "forkpty",
+        "pasteboardItems",
+        "count",
+        "objectAtIndex:",
+        "URLWithString:",
+        "isFileURL",
+        "path",
+        "pasteboardWithUniqueName",
+        "releaseGlobally",
+        "addObject:",
+        "writeObjects:",
         "generalPasteboard",
         "hasPreciseScrollingDeltas",
         "initWithContentRect:styleMask:backing:defer:",
@@ -122,6 +133,10 @@ Package {
         "isHidden",
         "isKeyWindow",
         "isMiniaturized",
+        "standardWindowButton:",
+        "convertPoint:fromView:",
+        "isEnabled",
+        "highlight:",
         "isVisible",
         "keyCode",
         "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:",
@@ -183,6 +198,8 @@ Package {
         "setWantsLayer:",
         "setenv",
         "sharedApplication",
+        "launchedTaskWithLaunchPath:arguments:",
+        "openURL:",
         "sharedWorkspace",
         "socketpair",
         "stringForType:",

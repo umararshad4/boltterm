@@ -82,6 +82,10 @@ priv extern service Mac {
     @objc("setAcceptsMouseMovedEvents:") fn mouse_move(o:Obj,n:i8)
     @objc("isKeyWindow") fn is_key(o:Obj) -> i8
     @objc("isHidden") fn hidden(o:Obj) -> i8
+    @objc("standardWindowButton:") fn window_button(win:Obj,kind:u64) -> Obj
+    @objc("convertPoint:fromView:") fn local_point(view:Obj,move point:Point,source:Obj) -> Point
+    @objc("isEnabled") fn enabled(button:Obj) -> i8
+    @objc("highlight:") fn highlight(button:Obj,on:i8)
     @objc("isVisible") fn visible(o:Obj) -> i8
     @objc("isMiniaturized") fn mini(o:Obj) -> i8
     @objc("windowNumber") fn number(o:Obj) -> i64
@@ -99,6 +103,8 @@ priv extern service Mac {
     @objc("colorWithSRGBRed:green:blue:alpha:") fn color(c:Obj,r:f64,g:f64,b:f64,a:f64) -> Obj
     @objc("setCornerRadius:") fn rounded(o:Obj,r:f64)
     @objc("setMasksToBounds:") fn clip(o:Obj,value:i8)
+    @objc("launchedTaskWithLaunchPath:arguments:") fn start_task(cls:Obj,path:Obj,args:Obj) -> u64
+    @objc("openURL:") fn open_url(workspace:Obj,url:Obj) -> i8
     @objc("sharedWorkspace") fn shared_workspace(o:Obj) -> Obj
     @objc("accessibilityDisplayShouldReduceMotion") fn reduced(o:Obj) -> i8
     @objc_class("CABasicAnimation") fn animations() -> Obj
@@ -122,6 +128,16 @@ priv extern service Mac {
     @objc("setDisableActions:") fn disable(o:Obj,n:i8)
     @objc("commit") fn commit(o:Obj)
     @objc("flush") fn flush(o:Obj)
+    @objc("pasteboardItems") fn board_items(board:Obj) -> Obj
+    @objc("count") fn count(items:Obj) -> u64
+    @objc("objectAtIndex:") fn item(items:Obj,index:u64) -> Obj
+    @objc("URLWithString:") fn parse_url(cls:Obj,text:Obj) -> Obj
+    @objc("isFileURL") fn file_url(url:Obj) -> i8
+    @objc("path") fn file_path(url:Obj) -> u64
+    @objc("pasteboardWithUniqueName") fn test_board(cls:Obj) -> Obj
+    @objc("releaseGlobally") fn release_board(board:Obj)
+    @objc("addObject:") fn append_item(items:Obj,item:Obj)
+    @objc("writeObjects:") fn write_items(board:Obj,items:Obj) -> i8
     @objc("generalPasteboard") fn board(o:Obj) -> Obj
     @objc("stringForType:") fn read(o:Obj,mime:Obj) -> u64
     @objc("clearContents") fn clear(o:Obj) -> i64

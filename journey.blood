@@ -280,6 +280,42 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     press(w,mut d,m,0,0,"echo fresh-shell")
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,2,"fresh-shell") { return 52 }
+    press(w,mut d,m,15,CTRL,"r")
+    if !await_prompt(w,mut d,mut sc,mut m,0,"Smart History") || !d.tabs[0].panes[0].s.alt { return 59 }
+    press(w,mut d,m,0,0,"fresh-she")
+    if !await_prompt(w,mut d,mut sc,mut m,0,"> fresh-she") { return 60 }
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,2,"❯ echo fresh-shell") || d.tabs[0].panes[0].s.alt { return 61 }
+    if d.tabs[0].panes[0].s.prompt_count!=2 { return 62 }
+    press(w,mut d,m,0,0," from-picker")
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,3,"fresh-shell from-picker") ||
+        !contains_line(d.tabs[0].panes[0].s,"fresh-shell from-picker",true) { return 63 }
+    std.sys.Stdio.write_out("Smart History search and edit-before-run passed\n")?
+    // Exercise Finder's mixed file-URL and text representations on a
+    // private pasteboard. Never replace the user's clipboard during QA.
+    let board=Mac.test_board(appkit_class(c"NSPasteboard"))
+    defer Mac.release_board(board)
+    let plain=ns("public.utf8-plain-text")
+    let _=Mac.clear(board)
+    if Mac.write(board,ns("echo ordinary text"),plain)==0 || terminal_clipboard(board)!="echo ordinary text" { return 54 }
+    let _=Mac.clear(board)
+    let files=Mac.make(appkit_class(c"NSMutableArray"))
+    defer Mac.release(files)
+    for link in ["file:///tmp/My%20Folder/","file:///tmp/O%27Brien%20%24HOME.txt"] {
+        let item=Mac.make(appkit_class(c"NSPasteboardItem"))
+        defer Mac.release(item)
+        if Mac.write(item,ns(link),ns("public.file-url"))==0 || Mac.write(item,ns("display name"),plain)==0 { return 55 }
+        Mac.append_item(files,item)
+    }
+    if Mac.write_items(board,files)==0 { return 56 }
+    press(w,mut d,m,0,0,"printf '<%s>\\n' ")
+    paste_board(mut d.tabs[0].panes[0],board)
+    press(w,mut d,m,36,0,"\r")
+    if !await_prompt(w,mut d,mut sc,mut m,4,"") { return 57 }
+    if !contains_line(d.tabs[0].panes[0].s,"</tmp/My Folder>",true) ||
+        !contains_line(d.tabs[0].panes[0].s,"</tmp/O'Brien $$HOME.txt>",true) { return 58 }
+    std.sys.Stdio.write_out("Finder paths and plain text passed on an isolated pasteboard\n")?
     press(w,mut d,m,35,CMD,"p")
     press(w,mut d,m,12,CMD,"q")
     if !d.quit || d.tabs.is_empty() { return 53 }

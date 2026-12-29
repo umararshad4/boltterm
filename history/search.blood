@@ -1,0 +1,56 @@
+namespace recall
+
+priv struct Hit { cmd:str,cwd:str,code:str,ms:str,count:str }
+priv struct Filter { cwd:str,project:str,session:str,scope:u8=0,status:u8=0,query:str="" }
+
+// Use a newest-first scan. Only materialize enough distinct commands for
+// the current viewport. User input is always bound, never SQL syntax.
+priv fn search(db:u64,f:Filter,limit:u64) -> Option<Vec<Hit>> needs { Sql } {
+    provide { std.mem.Arena } {
+        let sql="SELECT cmd,cwd,code,ms FROM runs WHERE 1"
+        let params:Vec<str>=[]
+        if f.scope==1 {
+            sql.push(" AND cwd=?")
+            params.push(f.cwd.clone())
+        } else if f.scope==2 {
+            sql.push(" AND (cwd=? OR instr(cwd,?)=1)")
+            params.push(f.project.clone())
+            params.push(if f.project=="/" { "/" } else { "${f.project}/" })
+        } else if f.scope==3 {
+            sql.push(" AND session=?")
+            params.push(f.session.clone())
+        }
+        if f.status==1 { sql.push(" AND code!=0") }
+        if f.status==2 { sql.push(" AND code=0") }
+        let terms=std.text.split_whitespace(std.text.ascii_lower_str(f.query))
+        for term in terms {
+            sql.push(" AND instr(lower(cmd),?)>0")
+            params.push(term.clone())
+        }
+        sql.push(" ORDER BY stamp DESC,id DESC")
+        let stmt=prepare(db,sql)
+        if stmt==0 { return .None }
+        defer { let _=Sql.done(stmt) }
+        for i in 0..params.len() {
+            if !bind(stmt,(i+1).to_i32(),params[i]) { return .None }
+        }
+        // Count only distinct visible commands. Repeated commands should
+        // never trigger the same index scan once per historical invocation.
+        let freq=prepare(db,"SELECT count(*) FROM runs WHERE cmd=?")
+        if freq==0 { return .None }
+        defer { let _=Sql.done(freq) }
+        let hits:Vec<Hit>=[]
+        let seen:Map<str,u64>=Map.new()
+        while hits.len()<limit {
+            let rc=Sql.step(stmt)
+            if rc==101 { break }
+            if rc!=100 { return .None }
+            let cmd=field(stmt,0)
+            if seen.get_view_str(cmd).is_some() || !printable(cmd) { continue }
+            let _=seen.ensure_str(cmd,1)
+            if Sql.reset(freq)!=0 || !bind(freq,1,cmd) || Sql.step(freq)!=100 { return .None }
+            hits.push(Hit {cmd:move cmd,cwd:field(stmt,1),code:field(stmt,2),ms:field(stmt,3),count:field(freq,0)})
+        }
+        .Some(move hits)
+    }
+}

@@ -1,0 +1,55 @@
+namespace recall
+
+priv fn run(db:u64,args:Vec<str>) -> u8 needs { Sql,Tty,std.sys.Stdio,std.sys.Env } fails { std.sys.IoError } {
+    if !setup(db) { return 1 }
+    if args[0]=="record" && args.len()==6 {
+        let data=std.sys.Stdio.read_all_bytes(65536)?
+        let line=data.to_str() ?? return 1
+        // zsh here-strings append exactly one newline.
+        let cmd=if line.ends_with("\n") { line[0..line.len()-1].clone() } else { line.clone() }
+        provide { std.mem.Arena } {
+            let stmt=writer(db)
+            if stmt==0 { return 1 }
+            defer { let _=Sql.done(stmt) }
+            if !recordable(cmd) || !printable(args[1]) || !printable(args[2]) { return 0 }
+            let row=Run {cmd:move cmd,cwd:args[1].clone(),session:args[2].clone(),code:args[3].clone(),ms:args[4].clone(),stamp:args[5].clone()}
+            if save(stmt,row) { return 0 }
+        }
+        return 1
+    }
+    if args[0]=="import-atuin" && args.len()==2 {
+        provide { std.mem.Arena } {
+            let total=import_history(db,args[1]) ?? return 1
+            std.sys.Stdio.write_out("Imported $total commands.\n")?
+        }
+        return 0
+    }
+    if args[0]=="search" && args.len()==4 {
+        let query=std.sys.Env.var("BT_QUERY") ?? ""
+        let f=Filter {cwd:args[1].clone(),project:args[2].clone(),session:args[3].clone(),query:move query}
+        return interact(db,move f)
+    }
+    2
+}
+
+pub fn main() -> u8 needs { std.sys.Env,std.sys.Fs,std.sys.Stdio } fails { std.sys.IoError } {
+    let args=std.os.args()
+    let state=std.sys.Env.var("BOLTTERM_STATE") ?? return 2
+    if args.is_empty() || !state.starts_with("/") { return 2 }
+    let st=std.sys.Fs.lstat(state) ?? return 2
+    if !(st.kind is .Dir) || st.mode&63u16!=0 { return 2 }
+    // Resolve parent aliases such as macOS /var before SQLite NOFOLLOW.
+    let root=std.sys.Fs.resolve(state) ?? return 2
+    let file="$root/commands.sqlite3"
+    if std.sys.Fs.exists(file)? {
+        let meta=std.sys.Fs.lstat(file) ?? return 2
+        if !(meta.kind is .File) || meta.nlink!=1 || meta.mode&63u16!=0 { return 2 }
+    }
+    provide { Sql,Tty,std.mem.Arena } {
+        let _=Sql.mask(63)
+        let db=connect(file,false)
+        if db==0 { return 1 }
+        defer { let _=Sql.close(db) }
+        run(db,args)?
+    }
+}

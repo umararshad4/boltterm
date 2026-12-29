@@ -4,6 +4,18 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- A clickable Update indicator appears when a newer stable release is available. Checks run in the background once a day.
+- Search local command history with Ctrl+R or ↑, filter by folder, project, session or exit status, and optionally import Atuin history.
+- Paste files and folders copied in Finder as shell-quoted paths with ⌘V or Paste.
+
+### Fixed
+
+- The red window button now works after reopening and with a panel open. Drag off the button to cancel.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added
@@ -106,7 +118,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/umararshad4/boltterm/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/umararshad4/boltterm/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/umararshad4/boltterm/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/umararshad4/boltterm/compare/v0.2.8...v0.2.9

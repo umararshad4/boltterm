@@ -1,0 +1,9 @@
+namespace recall
+
+test "private and unsafe commands stay out of the store" {
+    assert recordable("git status")
+    assert recordable("echo café")
+    for value in [" hidden","echo hi\nexit","curl -H 'Authorization: Bearer hidden'","export API_KEY=private","tool --password value","echo ghp_example","https://user:pass@host","echo \x1b[2J"] {
+        assert !recordable(value)
+    }
+}

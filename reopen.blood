@@ -30,7 +30,8 @@ priv fn keep_window_ready(saved:Prefs,bundled:bool,parent:i32,command:bool,demo:
 // AppKit calls this on the main thread, including while the event loop
 // has handed its active pane to a reader. Never borrow the desk here.
 @c_fn("boltterm_reopen")
-pub fn reopen_callback(_this:u64,_sel:u64,sender:u64,_visible:i8) -> i8 {
+pub fn reopen_callback(_this:u64,_sel:u64,sender:u64,visible:i8) -> i8 {
+    if !should_reopen(visible) { return 1 }
     provide { Mac } {
         let event=Mac.wake(appkit_class(c"NSEvent"),15,Point {x:0.0,y:0.0},0,0.0,0,0,2140,0,0)
         Mac.post(Obj {raw:sender},event,1)
@@ -38,14 +39,30 @@ pub fn reopen_callback(_this:u64,_sel:u64,sender:u64,_visible:i8) -> i8 {
     1
 }
 
-priv fn install_reopen(app:Obj) -> bool needs { Mac,Menu } {
+priv fn should_reopen(visible:i8) -> bool { visible==0 }
+
+// Keep the window up until the main loop has confirmed any running jobs.
+// The delegate can run while the event reader owns the focused PTY.
+@c_fn("boltterm_close_window")
+pub fn close_window_callback(_this:u64,_sel:u64,_window:u64) -> i8 {
+    provide { Mac } {
+        let event=Mac.wake(appkit_class(c"NSEvent"),15,Point {x:0.0,y:0.0},0,0.0,0,0,2141,0,0)
+        Mac.post(Mac.shared(appkit_class(c"NSApplication")),event,1)
+    }
+    0
+}
+
+priv fn install_window_delegate(w:Window,ready:bool) -> bool needs { Mac,Menu } {
     let cls=Menu.allocate(Menu.object(),c"BoltTermReopenDelegate",0)
     if cls==0 { return false }
     let selector=Menu.selector(c"applicationShouldHandleReopen:hasVisibleWindows:")
     if Menu.add_method(cls,selector,Menu.reopen().raw(),c"B@:@B")==0 { return false }
+    if Menu.add_method(cls,Menu.selector(c"windowShouldClose:"),Menu.close_window().raw(),c"B@:@")==0 { return false }
     Menu.register(cls)
     // NSApplication holds a weak delegate. Retain this one for the process.
-    Menu.delegate(app,Mac.make(Obj {raw:cls}))
+    let target=Mac.make(Obj {raw:cls})
+    Menu.delegate(w.win,target)
+    if ready { Menu.delegate(w.app,target) }
     true
 }
 
@@ -81,6 +98,7 @@ priv fn prepare_reopen(w:Window,mut d:Desk,mut sc:Scene,m:Metrics,move saved:Pre
     fresh.show_greeting=fresh.saved.greeting
     fresh.w=d.w; fresh.h=d.h; fresh.scale=d.scale
     // Keep reaping old processes and never reuse an ID from a pending event.
+    fresh.update_tag=d.update_tag.clone()
     fresh.next_id=d.next_id
     std.mem.swap(mut fresh.retired,mut d.retired)
     d=move fresh
@@ -90,4 +108,21 @@ priv fn prepare_reopen(w:Window,mut d:Desk,mut sc:Scene,m:Metrics,move saved:Pre
     let cols=width_in(d.w-2.0*PAD,m.cw)
     let rows=height_in(d.h-TOP-FOOT-20.0,m.ch)
     spawn_pane(mut d,false,false,profile,[],cols,rows)
+}
+
+test "close requests never reopen a parked window" {
+    assert parked_action(15,2141,0,0,0)==0
+    assert !should_reopen(1)
+    assert should_reopen(0)
+}
+
+priv fn inside_close(at:Point,r:Rect) -> bool {
+    at.x>=r.x && at.y>=r.y && at.x<r.x+r.w && at.y<r.y+r.h
+}
+
+test "close button uses native bounds and cancels outside" {
+    let r=Rect {x:0.0,y:0.0,w:14.0,h:14.0}
+    assert inside_close(Point {x:7.0,y:7.0},r)
+    assert !inside_close(Point {x:14.0,y:7.0},r)
+    assert !inside_close(Point {x:7.0,y: -1.0},r)
 }

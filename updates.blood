@@ -1,0 +1,48 @@
+namespace boltterm
+
+priv fn release_parts(version:str) -> Option<Vec<u64>> {
+    let parts=version.split(".")
+    if parts.len()!=3 { return .None }
+    let values:Vec<u64>=[]
+    for part in parts {
+        if part.is_empty() || part.len()>9 || (part.len()>1 && part.starts_with("0")) { return .None }
+        for b in part.chars() { if b<48 || b>57 { return .None } }
+        values.push(std.num.parse_u64(part) ?? return .None)
+    }
+    .Some(move values)
+}
+
+priv fn newer_release(tag:str,current:str) -> bool {
+    if !tag.starts_with("v") { return false }
+    let latest=release_parts(tag[1..tag.len()]) ?? return false
+    let installed=release_parts(current) ?? return false
+    for i in 0..3 {
+        if latest[i]!=installed[i] { return latest[i]>installed[i] }
+    }
+    false
+}
+
+// The helper owns network I/O and the daily cache. Read the small local
+// result once at launch, once after the timeout and on subsequent checks.
+priv fn check_updates(mut d:Desk,launch:bool) needs { Mac,std.sys.Fs } {
+    let state="${d.paths.home}/Library/Application Support/BoltTerm"
+    if std.sys.Fs.exists("$state/no-update-check") ?? true { return }
+    if launch {
+        let script="${d.paths.root}/check-update.zsh"
+        if !(std.sys.Fs.exists(script) ?? false) { return }
+        let args=Mac.make(appkit_class(c"NSMutableArray"))
+        defer Mac.release(args)
+        Mac.append_item(args,ns("-f"))
+        Mac.append_item(args,ns(script))
+        let _=Mac.start_task(appkit_class(c"NSTask"),ns("/bin/zsh"),args)
+    }
+    let data=std.sys.Fs.read_regular_bounded_nofollow("$state/latest-release",64) ?? return
+    let raw=data.to_str() ?? return
+    let tag=raw.trim()
+    let next=if newer_release(tag,VERSION) { tag.clone() } else { "" }
+    if next!=d.update_tag { d.update_tag=move next; d.chrome=true }
+}
+priv fn open_release() -> bool needs { Mac } {
+    let url=Mac.parse_url(appkit_class(c"NSURL"),ns("https://github.com/umararshad4/boltterm/releases/latest"))
+    Mac.open_url(Mac.shared_workspace(appkit_class(c"NSWorkspace")),url)!=0
+}

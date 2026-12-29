@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" width="1200" height="330" role="img" aria-label="BoltTerm, a native terminal for Apple Silicon">
+<defs>
+  <linearGradient id="bg" x2="1" y2=".45"><stop stop-color="#10131b"/><stop offset="1" stop-color="#102624"/></linearGradient>
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#91ffda" opacity=".17"/></pattern>
+  <clipPath id="edge"><rect width="1200" height="330" rx="26"/></clipPath>
+</defs>
+<g clip-path="url(#edge)">
+<rect width="1200" height="330" fill="url(#bg)"/>
+<rect x="496" width="704" height="330" fill="url(#dots)"/>
+<g fill="none" stroke="#59eeb6" stroke-width="1.3"><path opacity="0.100" d="M360 350 C620 218 560 56 905 116 S1100 230 1260 108"/>
+<path opacity="0.118" d="M372 350 C630 218 560 47 905 106 S1100 222 1260 102"/>
+<path opacity="0.136" d="M384 350 C640 218 560 38 905 96 S1100 214 1260 96"/>
+<path opacity="0.154" d="M396 350 C650 218 560 29 905 86 S1100 206 1260 90"/>
+<path opacity="0.172" d="M408 350 C660 218 560 20 905 76 S1100 198 1260 84"/>
+<path opacity="0.190" d="M420 350 C670 218 560 11 905 66 S1100 190 1260 78"/>
+<path opacity="0.208" d="M432 350 C680 218 560 2 905 56 S1100 182 1260 72"/>
+<path opacity="0.226" d="M444 350 C690 218 560 -7 905 46 S1100 174 1260 66"/>
+<path opacity="0.244" d="M456 350 C700 218 560 -16 905 36 S1100 166 1260 60"/>
+<path opacity="0.262" d="M468 350 C710 218 560 -25 905 26 S1100 158 1260 54"/>
+<path opacity="0.280" d="M480 350 C720 218 560 -34 905 16 S1100 150 1260 48"/>
+<path opacity="0.298" d="M492 350 C730 218 560 -43 905 6 S1100 142 1260 42"/>
+<path opacity="0.316" d="M504 350 C740 218 560 -52 905 -4 S1100 134 1260 36"/>
+<path opacity="0.334" d="M516 350 C750 218 560 -61 905 -14 S1100 126 1260 30"/>
+<path opacity="0.352" d="M528 350 C760 218 560 -70 905 -24 S1100 118 1260 24"/></g>
+<g transform="translate(48 77) scale(.158)">
+<defs>
+<linearGradient id="glass" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#373e49"/><stop offset=".6" stop-color="#1d222c"/><stop offset="1" stop-color="#10141e"/></linearGradient>
+<linearGradient id="frame" x1="0" y1="0" x2=".6" y2="1"><stop stop-color="#727c8b"/><stop offset="1" stop-color="#202832"/></linearGradient>
+<linearGradient id="charge" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#b7ffe1"/><stop offset="1" stop-color="#41e8a0"/></linearGradient>
+</defs>
+<rect x="78" y="90" rx="204" width="868" height="868" fill="#0c111b" opacity=".2"/>
+<rect x="78" y="76" rx="204" width="868" height="868" fill="url(#frame)"/>
+<rect x="85" y="83" rx="199" width="854" height="854" fill="url(#glass)"/>
+<path d="M122 308Q122 127 309 127H710Q900 127 900 310V705Q900 894 712 894H308Q122 894 122 706Z" fill="#0d121a" stroke="#10141c" stroke-width="7"/>
+<path d="M281 297L492 475Q506 488 492 504L281 684" fill="none" stroke="#eef3fa" stroke-width="77" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M700 265L547 510L660 505L543 743L803 432L680 434L758 265Z" fill="url(#charge)" stroke="url(#charge)" stroke-width="13" stroke-linejoin="round"/>
+</g>
+<g font-family="Inter,Helvetica,Arial,sans-serif">
+<text x="230" y="178" fill="#f2f6fa" font-size="79" font-weight="700" letter-spacing="-4">BoltTerm</text>
+<text x="235" y="218" fill="#aac0c5" font-size="21">Native terminal for Apple Silicon</text>
+</g>
+<rect x="670" y="66" width="460" height="221" rx="17" fill="#000" opacity=".24"/>
+<rect x="657" y="53" width="460" height="221" rx="17" fill="#0e131b" stroke="#415254" stroke-width="2"/>
+<circle cx="686" cy="78" r="6" fill="#ff6258"/><circle cx="707" cy="78" r="6" fill="#fdbb35"/><circle cx="728" cy="78" r="6" fill="#38c96a"/>
+<path d="M658 102H1116" stroke="#26313c"/>
+<g font-family="SFMono-Regular,Menlo,monospace" font-size="21">
+<text x="687" y="146" fill="#b1caff">~ <tspan fill="#77e9b6">❯</tspan> <tspan fill="#edf3fa">cd bolt</tspan></text>
+<text x="687" y="187" fill="#b1caff">boltterm <tspan fill="#77e9b6">❯</tspan> <tspan fill="#edf3fa">git status -sb</tspan></text>
+<text x="687" y="226" fill="#8295ac">## <tspan fill="#77e9b6">main</tspan>...origin/main</text>
+</g></g></svg>

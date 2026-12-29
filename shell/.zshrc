@@ -150,5 +150,8 @@ function _boltterm_preexec {
   if [[ -t 1 && $TERM_PROGRAM == BoltTerm ]]; then printf '\033]133;C\007'; fi
 }
 add-zsh-hook preexec _boltterm_preexec
+if [[ ${BOLTTERM_SMART_HISTORY:-1} != 0 && -r $_bt_dir/history.zsh ]]; then
+  source "$_bt_dir/history.zsh"
+fi
 add-zsh-hook precmd _boltterm_precmd
 unset _bt_base _bt_dir _bt_plugin

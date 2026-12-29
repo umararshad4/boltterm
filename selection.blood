@@ -131,7 +131,10 @@ priv fn confirm(message:str,note:str,action:str) -> bool needs { Mac } {
     Mac.modal(a)==1001
 }
 priv fn paste(mut p:Pane) needs { Mac,Pty } {
-    let raw=clipboard_text()
+    paste_board(mut p,Mac.board(appkit_class(c"NSPasteboard")))
+}
+priv fn paste_board(mut p:Pane,board:Obj) needs { Mac,Pty } {
+    let raw=terminal_clipboard(board)
     if raw.is_empty() { return }
     if raw.len()>8388608 {
         let _=confirm("Paste exceeds 8 MiB","Use a file for large transfers.","OK")
@@ -174,4 +177,63 @@ test "selection follows soft wrapping, excludes stale columns and supports word 
     assert copy_range(s,Selection {anchor:10,end:15})=="Hi!"
     let pick=select_token(s.g,6,false)
     assert copy_range(s,pick)=="XYZ"
+}
+
+test "Finder paths stay separate and shell metacharacters stay literal" {
+    assert shell_path("/tmp/demo")=="/tmp/demo"
+    assert shell_path("/tmp/My Folder")=="'/tmp/My Folder'"
+    assert shell_path("/tmp/O'Brien")=="'/tmp/O'\\''Brien'"
+    assert shell_path("/tmp/λ; $$HOME [a]")=="'/tmp/λ; $$HOME [a]'"
+    assert !shell_path("/tmp/line\nbreak").contains("\n")
+}
+
+// Keep ordinary paths readable. Quote each Finder item as a separate
+// shell word, including apostrophes and otherwise destructive controls.
+priv fn shell_path(path:str) -> str {
+    let simple=true
+    let out="'"
+    let start:u64=0
+    for i in 0..path.len() {
+        let b=path.byte(i)
+        if (b>=65 && b<=90) || (b>=97 && b<=122) || (b>=48 && b<=57) ||
+            b==47 || b==46 || b==45 || b==95 { continue }
+        simple=false
+        if b==39 || b<32 || b==127 {
+            out.push(path[start..i])
+            if b==39 { out.push("'\\''") }
+            else {
+                let digits="0123456789abcdef"
+                let hi=b.to_u64()/16; let lo=b.to_u64()%16
+                out.push("'$$'\\x")
+                out.push(digits[hi..hi+1]); out.push(digits[lo..lo+1])
+                out.push("''")
+            }
+            start=i+1
+        }
+    }
+    if simple { return path.clone() }
+    out.push(path[start..path.len()])
+    out.push("'")
+    out
+}
+
+priv fn terminal_clipboard(board:Obj) -> str needs { Mac } {
+    // Finder also offers a display name as text. Prefer its file URLs.
+    let items=Mac.board_items(board)
+    if items.raw==0 { return "" }
+    let mime=ns("public.file-url")
+    let out=""
+    for i in 0..Mac.count(items) {
+        let raw=Mac.read(Mac.item(items,i),mime)
+        if raw==0 { continue }
+        let url=Mac.parse_url(appkit_class(c"NSURL"),Obj {raw:raw})
+        if url.raw==0 || Mac.file_url(url)==0 { continue }
+        let path=to_text(Mac.file_path(url))
+        if !path.starts_with("/") { continue }
+        if !out.is_empty() { out.push(" ") }
+        out.push(shell_path(path))
+        if out.len()>8388608 { break }
+    }
+    if out.is_empty() { return to_text(Mac.read(board,ns("public.utf8-plain-text"))) }
+    out
 }

@@ -1,0 +1,104 @@
+namespace recall
+
+priv extern service Sql {
+    fn open(path:std.ffi.CStr,mut db:u64,flags:i32,vfs:u64) -> i32 = "sqlite3_open_v2"
+    fn close(db:u64) -> i32 = "sqlite3_close"
+    fn exec(db:u64,sql:std.ffi.CStr,cb:u64,ctx:u64,error:u64) -> i32 = "sqlite3_exec"
+    fn prepare(db:u64,sql:std.ffi.CStr,len:i32,mut stmt:u64,tail:u64) -> i32 = "sqlite3_prepare_v2"
+    fn step(stmt:u64) -> i32 = "sqlite3_step"
+    fn done(stmt:u64) -> i32 = "sqlite3_finalize"
+    fn bind(stmt:u64,index:i32,@ptr text:[u8],len:i32,lifetime:u64) -> i32 = "sqlite3_bind_text"
+    fn reset(stmt:u64) -> i32 = "sqlite3_reset"
+    fn text(stmt:u64,i:i32) -> std.ffi.CStr = "sqlite3_column_text"
+    fn timeout(db:u64,ms:i32) -> i32 = "sqlite3_busy_timeout"
+    fn changes(db:u64) -> i32 = "sqlite3_changes"
+    fn mask(mode:u16) -> u16 = "umask"
+}
+
+priv fn printable(s:str) -> bool {
+    for c in s.chars() {
+        if c<32 || (c>=127 && c<160) { return false }
+    }
+    true
+}
+
+// Best-effort privacy filter shared by new commands and imported rows.
+priv fn recordable(cmd:str) -> bool {
+    if cmd.is_empty() || cmd.len()>16384 || cmd.starts_with(" ") || !printable(cmd) { return false }
+    let s=std.text.ascii_lower_str(cmd)
+    if s.contains("://") && s.contains("@") { return false }
+    for pattern in ["password","passwd","--pass","token","api_key","api-key","apikey","secret","authorization:","bearer ","private key","private_key","github_pat_","ghp_","gho_","sk-","akia","aws_access_key","--auth","--key ","--header ","-h 'cookie:","sshpass","cookie:","set-cookie:"] {
+        if s.contains(pattern) { return false }
+    }
+    if (s.contains("curl ") && s.contains(" -u ")) || (s.contains("mysql ") && s.contains(" -p")) { return false }
+    !s.starts_with("export ") && !s.starts_with("smart-history ")
+}
+
+priv fn connect(path:str,read_only:bool) -> u64 needs { Sql,std.mem.Arena } {
+    let db=0u64
+    // SQLITE_OPEN_NOFOLLOW and either READONLY or READWRITE | CREATE.
+    let flags=if read_only { 0x01000001i32 } else { 0x01000006i32 }
+    if Sql.open(std.ffi.CStr.from_str(path) ?? return 0,mut db,flags,0)!=0 {
+        if db!=0 { let _=Sql.close(db) }
+        return 0
+    }
+    let _=Sql.timeout(db,150)
+    db
+}
+
+priv fn prepare(db:u64,query:str) -> u64 needs { Sql,std.mem.Arena } {
+    let stmt=0u64
+    if Sql.prepare(db,std.ffi.CStr.from_str(query) ?? return 0,-1,mut stmt,0)!=0 { return 0 }
+    stmt
+}
+priv fn field(stmt:u64,i:i32) -> str needs { Sql } {
+    Sql.text(stmt,i).to_str() ?? ""
+}
+priv fn bind(stmt:u64,i:i32,s:str) -> bool needs { Sql } {
+    if s.is_empty() { return Sql.bind(stmt,i," ",0,std.u64.MAX)==0 }
+    Sql.bind(stmt,i,s,s.len().to_i32(),std.u64.MAX)==0
+}
+priv fn setup(db:u64) -> bool needs { Sql } {
+    Sql.exec(db,c"PRAGMA trusted_schema=OFF; CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY,cmd TEXT NOT NULL,cwd TEXT NOT NULL,session TEXT NOT NULL,code INTEGER NOT NULL,ms INTEGER NOT NULL,stamp INTEGER NOT NULL,source TEXT UNIQUE); CREATE INDEX IF NOT EXISTS recent ON runs(stamp DESC,id DESC); CREATE INDEX IF NOT EXISTS by_cmd ON runs(cmd); CREATE INDEX IF NOT EXISTS by_dir ON runs(cwd,stamp DESC,id DESC); CREATE INDEX IF NOT EXISTS by_session ON runs(session,stamp DESC,id DESC);",0,0,0)==0
+}
+priv fn writer(db:u64) -> u64 needs { Sql,std.mem.Arena } {
+    prepare(db,"INSERT INTO runs(cmd,cwd,session,code,ms,stamp,source) VALUES(?,?,?,?,?,?,nullif(?,'')) ON CONFLICT(source) DO NOTHING")
+}
+priv struct Run { cmd:str,cwd:str,session:str,code:str,ms:str,stamp:str,source:str="" }
+
+priv fn save(stmt:u64,r:Run) -> bool needs { Sql } {
+    if Sql.reset(stmt)!=0 { return false }
+    bind(stmt,1,r.cmd) && bind(stmt,2,r.cwd) && bind(stmt,3,r.session) && bind(stmt,4,r.code) &&
+        bind(stmt,5,r.ms) && bind(stmt,6,r.stamp) && bind(stmt,7,r.source) && Sql.step(stmt)==101
+}
+
+// Read only interactive user commands, ignoring deleted, unfinished and agent records.
+// Source IDs make a repeated import idempotent.
+priv fn import_history(db:u64,path:str) -> Option<u64> needs { Sql,std.mem.Arena } {
+    let src=connect(path,true)
+    if src==0 { return .None }
+    defer { let _=Sql.close(src) }
+    let scan=prepare(src,"SELECT command,cwd,session,exit,duration/1000000,timestamp/1000000000,id FROM history WHERE deleted_at IS NULL AND exit>=0 AND duration>=0 AND length(command)<=16384 AND instr(command,char(0))=0 AND coalesce(author,'') NOT IN ('claude-code','codex','copilot','opencode','pi') ORDER BY timestamp")
+    if scan==0 { return .None }
+    defer { let _=Sql.done(scan) }
+    let stmt=writer(db)
+    if stmt==0 { return .None }
+    defer { let _=Sql.done(stmt) }
+    if Sql.exec(db,c"BEGIN IMMEDIATE",0,0,0)!=0 { return .None }
+    let total=0u64
+    loop {
+        let rc=Sql.step(scan)
+        if rc==101 { break }
+        if rc!=100 { return .None }
+        let cmd=field(scan,0)
+        let cwd=field(scan,1)
+        let session=field(scan,2)
+        let id=field(scan,6)
+        if id.is_empty() || !recordable(cmd) || !printable(cwd) || !printable(session) { continue }
+        let row=Run {cmd:move cmd,cwd:move cwd,session:move session,code:field(scan,3),ms:field(scan,4),stamp:field(scan,5),source:move id}
+        if !save(stmt,row) { return .None }
+        if Sql.changes(db)>0 { total+=1 }
+    }
+    if Sql.exec(db,c"COMMIT",0,0,0)!=0 { return .None }
+    .Some(total)
+}

@@ -133,6 +133,14 @@ priv fn intercept_panel_mouse(mut d:Desk,kind:u64) -> bool {
 
 priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pty,std.sys.Fs } {
     let kind=Mac.kind(ev)
+    // Let AppKit track its traffic-light buttons even over a palette.
+    if kind==1 || kind==2 || kind==6 {
+        let at=Mac.location(ev)
+        if at.x<84.0 && d.h-at.y<TOP && !d.dragging && !d.dividing && !d.panel_left {
+            Mac.send(w.app,ev)
+            return false
+        }
+    }
     if intercept_panel_mouse(mut d,kind) { return false }
     if !d.started && kind==10 { d.started=true; d.chrome=true }
     if (kind==10 || kind==1) && !d.notice.is_empty() { d.notice=""; d.chrome=true }
@@ -326,8 +334,13 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool) -> u8 needs { Inta
     let burst=false
     let events=start
     let echo_until:u64=0
+    let update_due=start+3000000000
+    let checking=false
+    let updates= !demo && cmd.is_empty() && d.paths.root.ends_with("/Contents/Resources/shell")
     let first=true
-    let resident=ready && install_reopen(w.app)
+    let delegated=install_window_delegate(w,ready)
+    let resident=ready && delegated
+    let tracking_close=false
     let parked=false
     let closed=false
     present(w)
@@ -345,6 +358,11 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool) -> u8 needs { Inta
             if !saved.keep_ready { break }
             if !prepare_reopen(w,mut d,mut sc,m,move saved) { return 1 }
             parked=true; closed=false
+        }
+        if updates && now>=update_due {
+            check_updates(mut d,!checking)
+            checking=!checking
+            update_due=now+(if checking { 10000000000u64 } else { 86400000000000u64 })
         }
         let changed=output(mut d,mut buf,now)
         if d.quit { continue }
@@ -444,12 +462,35 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool) -> u8 needs { Inta
                 Mac.update(w.app)
                 continue
             }
+            let kind=Mac.kind(event)
+            if (kind==1 && Mac.number(event)==Mac.number(w.win)) || (tracking_close && (kind==2 || kind==6)) {
+                let button=Mac.window_button(w.win,0)
+                let inside=button.raw!=0 && Mac.enabled(button)!=0 &&
+                    inside_close(Mac.local_point(button,Mac.location(event),w.view),Mac.bounds(button))
+                if kind==1 { tracking_close=inside }
+                if tracking_close {
+                    Mac.highlight(button,if inside && kind!=2 { 1i8 } else { 0i8 })
+                    if kind==2 {
+                        tracking_close=false
+                        if inside {
+                            request_shutdown(mut d,resident)
+                            closed=d.quit
+                        }
+                    }
+                    continue
+                }
+            }
+            if kind==15 && Menu.subtype(event)==2141 {
+                request_shutdown(mut d,resident)
+                closed=d.quit
+                continue
+            }
             burst=handle(w,mut d,event,m)
             if burst || Mac.kind(event)==10 || Mac.kind(event)==6 || Mac.kind(event)==22 { last=std.sys.Clock.now() }
             if burst { echo_until=last+50000000 }
             if Mac.kind(event)==1 || Mac.kind(event)==2 || Mac.kind(event)==10 || Mac.kind(event)==22 { next=0 }
             Mac.update(w.app)
-            if Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && Mac.hidden(w.app)==0 && now-start>100000000 {
+            if !delegated && Mac.visible(w.win)==0 && Mac.mini(w.win)==0 && Mac.hidden(w.app)==0 && now-start>100000000 {
                 request_shutdown(mut d,resident)
                 if d.quit { closed=true } else { present(w) }
             }

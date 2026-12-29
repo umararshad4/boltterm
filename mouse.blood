@@ -29,6 +29,7 @@ priv fn hit_chrome(d:Desk,x:f64,y:f64) -> i64 {
     if y<d.h-FOOT || y>d.h || x<0.0 || x>=d.w { return -1 }
     let tab=d.tabs[d.active]
     let p=tab.panes[tab.focus]
+    if !d.update_tag.is_empty() && x>=d.w-87.0 && x<d.w-9.0 && y>=d.h-25.0 && y<d.h-3.0 { return -14 }
     if x>=7.0 && x<=profile_end(p.profile) { return -7 }
     if x>=d.w-188.0 && x<=d.w-100.0 {
         if p.s.g.offset>0 || p.s.g.fraction>0.0 { return -9 }
@@ -134,7 +135,10 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         return true
     }
     if kind==1 && y>=d.h-FOOT {
-        if hover== -7 { open_panel(mut d,PANEL_SETTINGS) }
+        if hover== -14 {
+            if !open_release() { d.notice="Could not open GitHub Releases"; d.chrome=true }
+        }
+        else if hover== -7 { open_panel(mut d,PANEL_SETTINGS) }
         else if hover== -8 && d.tabs[t].zoomed { toggle_zoom(mut d) }
         else if hover== -8 {
             let k=d.tabs[t].focus

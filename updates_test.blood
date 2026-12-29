@@ -1,0 +1,20 @@
+namespace boltterm
+
+test "only newer stable versions prompt an update" {
+    assert newer_release("v0.10.0","0.9.9")
+    assert newer_release("v1.0.0","0.99.99")
+    assert newer_release("v0.4.1","0.4.0")
+    for tag in ["v0.4.0","v0.3.9","v0.5.0-rc.1","v0.5","v0.5.1.0","v1.0.+1","v2.0.0/other","v01.0.0",""] {
+        assert !newer_release(tag,"0.4.0")
+    }
+}
+
+test "the update indicator has a separate hit area on narrow windows" {
+    let d=example_tabs(1)
+    d.w=450.0
+    assert hit_chrome(d,405.0,d.h-12.0)== -1
+    d.update_tag="v1.0.0"
+    assert hit_chrome(d,405.0,d.h-12.0)== -14
+    assert hit_chrome(d,405.0,d.h-FOOT-2.0)== -1
+    assert hit_chrome(d,25.0,d.h-12.0)== -7
+}
