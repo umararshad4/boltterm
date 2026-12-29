@@ -127,6 +127,20 @@ def main():
         with Shell(environment(home, "omz")) as sh:
             sh.until(b"Smart History", b"\x1b[A")
             sh.until(CLOSED, b"\x03")
+        # Native windows send only a displayed index. Selecting a row must
+        # restore the editable command without executing its contents.
+        with Shell(dict(env, BOLTTERM_HISTORY_VIEW="focus")) as sh:
+            sh.until(b"BoltTermHistory;", b"\x12")
+            sh.until(b"|imported|", b"imported")
+            # The first frame predates the query. A late click must not
+            # accept a different command from the refreshed list.
+            updated = sh.until(b"|imported|", b"\x1b[910;1~")
+            versions = re.findall(rb"\|imported\|[^|]*\|(\d+)\|", updated)
+            assert versions, updated
+            sh.until(b"echo imported", b"\x1b[910;" + versions[-1] + b"~")
+            sh.until(PROMPT, b"\x15echo done\r")
+        with sqlite3.connect(db) as conn:
+            assert conn.execute("SELECT count(*) FROM runs WHERE cmd='echo imported'").fetchone()[0] == 1
         with Shell(environment(home, enabled=False)) as sh:
             sh.until(b"history-incremental-search-backward", b"bindkey '^R'\r")
         print("Smart History PTY, selection, filters, privacy and opt-out passed.")

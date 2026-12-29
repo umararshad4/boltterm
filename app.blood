@@ -199,7 +199,9 @@ priv fn handle(w:Window,mut d:Desk,ev:Obj,m:Metrics) -> bool needs { Menu,Mac,Pt
         open_panel(mut d,PANEL_ACTIONS)
         return false
     }
-    if (kind>=1 && kind<=6 || kind==22) && pointer(w,mut d,ev,kind,m) { return false }
+    if kind>=1 && kind<=6 || kind==22 {
+        if history_mouse(mut d,ev,kind) || pointer(w,mut d,ev,kind,m) { return false }
+    }
     if kind==15 { return false }
     if kind==10 {
         if Mac.mods(ev)&CMD!=0 && Mac.key(ev)==46 { Mac.minimise(w.win,w.app); return false }
@@ -249,7 +251,7 @@ priv fn paint(w:Window,mut d:Desk,mut sc:Scene,mut m:Metrics,now:u64) needs { Ma
         scroll_bar(sc.bars[slot],p)
     }
     if sc.hints.is_some() || !d.started && d.show_greeting { paint_hints(mut sc,d,w.root) }
-    if d.chrome { paint_chrome(sc,d); overlay(mut sc,d,w.root); d.chrome=false }
+    if d.chrome { paint_chrome(mut sc,d); overlay(mut sc,d,w.root); d.chrome=false }
     finish_frame()
 }
 
@@ -296,7 +298,7 @@ priv fn has_input(w:Window,mode:Obj) -> bool needs { Mac } {
     Mac.event(w.app,std.u64.MAX,Mac.until(Mac.date(),0.0),mode,0)!=0
 }
 
-priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool,standby:bool) -> u8 needs { Intake,std.tasks.Tasks,Menu,Pty,Mac,Draw,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
     let profile=d.profile.clone()
     let cols=if d.cols!=0 { d.cols } else { 124u64 }
     let rows=if d.rows!=0 { d.rows } else { 29u64 }
@@ -341,9 +343,12 @@ priv fn desktop(mut d:Desk,cmd:Vec<str>,demo:bool,ready:bool) -> u8 needs { Inta
     let delegated=install_window_delegate(w,ready)
     let resident=ready && delegated
     let tracking_close=false
-    let parked=false
+    // Reuse the same parked loop as closing the last window. There is
+    // no focus transfer or empty window while the login shell warms up.
+    if standby && !resident { return 1 }
+    let parked=standby
     let closed=false
-    present(w)
+    if !standby { present(w) }
     if demo { std.sys.Stdio.write_out("Window ${Mac.number(w.win)}\n")? }
     while true {
         let pool=Mac.make(Mac.pool())

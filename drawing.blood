@@ -106,21 +106,24 @@ priv fn label(c:Canvas,font:Obj,text:str,x:f64,baseline:f64,rgb:u32) needs { Dra
 }
 // Keep the insertion point in view even for wide Unicode and long pasted text.
 priv fn input_field(c:Canvas,d:Desk,hint:str,x:f64,y:f64,width:f64,size:f64) needs { Mac,Draw } {
+    query_field(c,d.query,d.caret,d.selected,hint,x,y,width,size)
+}
+priv fn query_field(c:Canvas,query:str,cursor:u64,select_all:bool,hint:str,x:f64,y:f64,width:f64,size:f64) needs { Mac,Draw } {
     let caret=x
-    let selected=d.selected && !d.query.is_empty()
-    let text=if d.query.is_empty() { hint.clone() } else { d.query.clone() }
-    let glyphs=make_line(Draw.ui(appkit_class(c"NSFont"),size,0.0),text,if d.query.is_empty() { MUTED } else { BRIGHT })
+    let selected=select_all && !query.is_empty()
+    let text=if query.is_empty() { hint.clone() } else { query.clone() }
+    let glyphs=make_line(Draw.ui(appkit_class(c"NSFont"),size,0.0),text,if query.is_empty() { MUTED } else { BRIGHT })
     defer Draw.free(glyphs)
     let advance=Draw.advance_line(glyphs,0,0,0)
-    let at=std.num.min(d.caret,d.query.len())
-    let prefix=if at==0 { 0.0 } else if at==d.query.len() { advance } else {
-        let left=make_line(Draw.ui(appkit_class(c"NSFont"),size,0.0),d.query[0..at],BRIGHT)
+    let at=std.num.min(cursor,query.len())
+    let prefix=if at==0 { 0.0 } else if at==query.len() { advance } else {
+        let left=make_line(Draw.ui(appkit_class(c"NSFont"),size,0.0),query[0..at],BRIGHT)
         let len=Draw.advance_line(left,0,0,0)
         Draw.free(left)
         len
     }
     let start=std.num.min(x,x+width-3.0-prefix)
-    if !d.query.is_empty() { caret=start+prefix+1.0 }
+    if !query.is_empty() { caret=start+prefix+1.0 }
     else { start+=3.0 }
     Draw.save(c.context)
     Draw.clip(c.context,Rect {x:x-1.0,y:y-6.0,w:width+2.0,h:size+10.0})

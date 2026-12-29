@@ -39,16 +39,17 @@ priv fn paint_hints(mut sc:Scene,d:Desk,root:Obj) needs { Mac,Draw } {
         let c=canvas(root,rect,d.scale)
         Mac.rounded(c.layer,12.0)
         Mac.clip(c.layer,1)
+        entrance(c.layer)
         sc.hints=.Some(c)
     } else if !d.chrome { return }
     let c=sc.hints ?? return
-    box(c,0.0,0.0,c.width,c.height,0x303746)
-    pill(c,1.0,1.0,c.width-2.0,44.0,11.0,0x181d26)
+    box(c,0.0,0.0,c.width,c.height,0x384947)
+    pill(c,1.0,1.0,c.width-2.0,44.0,11.0,0x192324)
     for j in 0..hint_count(d) {
         let x=6.0+j.to_f64()*121.0
         let id= -20-j.to_i64()
         let over=d.hover==id
-        if over { pill(c,x,6.0,120.0,34.0,7.0,0x25443f) }
+        if over { pill(c,x,6.0,120.0,34.0,7.0,0x25413b) }
         let text=match j { 0=>"Actions",1=>"New tab",2=>"Split",_=>"Find" }
         ui_label(c,text,x+10.0,18.5,12.5,if over { ACCENT } else { BRIGHT },false)
         keycap(c,action_key(hint_action(id)),x+110.0,12.5,over)

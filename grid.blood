@@ -1,8 +1,8 @@
 namespace boltterm
 
-priv const INK:u32=0xdbe2ed
-priv const PAPER:u32=0x101319
-priv const ACCENT:u32=0x77e4b1
+priv const INK:u32=0xe8f0f0
+priv const PAPER:u32=0x101718
+priv const ACCENT:u32=0x74e1b2
 priv const WIDE:u16=128
 
 // A cell is 16 bytes. A zero scalar marks the trailing half of a wide glyph.

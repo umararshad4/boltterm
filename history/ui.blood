@@ -74,16 +74,23 @@ priv fn more_input() -> bool needs { Tty } {
     let timeout=Timeout {}
     Tty.wait(1,mut fds,0,0,mut timeout)>0
 }
-priv fn escape_key() -> u8 needs { Tty } {
+priv fn escape_key(mut clicked:u64) -> u8 needs { Tty } {
     if !more_input() { return 3 }
     let lead=read_byte()
     if lead!=91 && lead!=79 { return 3 }
-    let paste=true
+    let number=0u64
+    let row=0u8
     for i in 0..16 {
         if !more_input() { return 3 }
         let b=read_byte()
-        if i>=4 || b!="200~".byte(i) { paste=false }
-        if paste && i==3 { return 250 }
+        if b>=48 && b<=57 { number=number*10+b.to_u64()-48 }
+        else if i==3 && b==59 && lead==91 && number>=910 && number<=917 {
+            row=(number-910+230).to_u8()
+            number=0
+        } else if b==126 && lead==91 {
+            if row!=0 { clicked=number; return row }
+            if i==3 && number==200 { return 250 }
+        }
         if b==65 { return 16 }
         if b==66 { return 14 }
         if b>=64 { break }
@@ -120,7 +127,7 @@ priv fn paste_query(mut query:str) -> bool needs { Tty } {
     true
 }
 
-priv fn interact(db:u64,move f:Filter) -> u8 needs { Sql,Tty } {
+priv fn interact(db:u64,move f:Filter,native:bool) -> u8 needs { Sql,Tty } {
     if !printable(f.query) || f.query.len()>512 { return 2 }
     // Darwin termios fits in this aligned buffer. Always restore ZLE's
     // original flags, including when the search fails or is cancelled.
@@ -135,6 +142,7 @@ priv fn interact(db:u64,move f:Filter) -> u8 needs { Sql,Tty } {
     let selected=0u64
     let hits:Vec<Hit>=[]
     let refresh=true
+    let revision=0u64
     loop {
         let size=Size {}
         let _=Tty.size(0,0x40087468,mut size)
@@ -145,10 +153,23 @@ priv fn interact(db:u64,move f:Filter) -> u8 needs { Sql,Tty } {
             if selected>=hits.len() { selected=std.num.max(1u64,hits.len())-1 }
             refresh=false
         }
-        if !emit(2,draw(f,hits,selected,width,height)) { return 2 }
+        let frame=draw(f,hits,selected,width,height)
+        if native {
+            revision+=1
+            frame.push(sheet(f,hits,selected,revision))
+        }
+        if !emit(2,frame) { return 2 }
         let b=read_byte()
         if b==27 {
-            b=escape_key()
+            let clicked=0u64
+            b=escape_key(mut clicked)
+            if b>=230 && b<=237 {
+                if !native || clicked!=revision { continue }
+                let first=if selected<8 { 0u64 } else { selected-7 }
+                let row=first+b.to_u64()-230
+                if row<hits.len() { return if emit(1,hits[row].cmd) { 0 } else { 2 } }
+                continue
+            }
             if b==250 {
                 if !paste_query(mut f.query) { return 1 }
                 selected=0; refresh=true

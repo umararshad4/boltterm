@@ -27,7 +27,7 @@ priv fn run(db:u64,args:Vec<str>) -> u8 needs { Sql,Tty,std.sys.Stdio,std.sys.En
     if args[0]=="search" && args.len()==4 {
         let query=std.sys.Env.var("BT_QUERY") ?? ""
         let f=Filter {cwd:args[1].clone(),project:args[2].clone(),session:args[3].clone(),query:move query}
-        return interact(db,move f)
+        return interact(db,move f,std.sys.Env.var("BOLTTERM_HISTORY_VIEW")==.Some("focus"))
     }
     2
 }

@@ -1,6 +1,6 @@
 Package {
     name: "boltterm"
-    version: "0.5.0"
+    version: "0.6.0"
     toolchain: "0.0.23"
     entry: "boltterm.main"
     ffi: Ffi { symbols: [
@@ -176,6 +176,10 @@ Package {
         "setContentsScale:",
         "setCornerRadius:",
         "setDisableActions:",
+        "presentationLayer",
+        "position",
+        "functionWithName:",
+        "setTimingFunction:",
         "setDuration:",
         "setFrame:",
         "setFromValue:",

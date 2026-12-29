@@ -12,17 +12,23 @@ priv fn osc(mut s:Screen) {
     } else if tag=="7" && value.starts_with("file://localhost/") {
         // For display only. Never interpolate a child-provided path into a command.
         if s.cwd!=value[16..value.len()] { s.cwd=value[16..value.len()].clone(); s.metadata_changed=true }
+    } else if tag=="777" && s.alt && value.starts_with("BoltTermHistory;") {
+        let fields=history_fields(value[16..value.len()].clone())
+        s.recall=move fields
+        s.metadata_changed=true
     } else if tag=="133" {
         if value=="A" || value.starts_with("A;") {
+            s.at_prompt=true
             s.prompt_count+=1
             let i=live(s.g,s.g.y)
             s.g.lines[i].prompt=true
         } else if value=="C" || value.starts_with("C;") {
+            s.at_prompt=false
             let i=live(s.g,s.g.y)
             s.g.lines[i].output_start=true
         } else if value.starts_with("D;") { s.exit_code=std.num.parse_u64(value[2..value.len()]) ?? 0 }
-    } else if tag=="10" && value=="?" { reply(mut s,"\x1b]10;rgb:dbdb/e2e2/eded\x1b\\") }
-    else if tag=="11" && value=="?" { reply(mut s,"\x1b]11;rgb:1010/1313/1919\x1b\\") }
+    } else if tag=="10" && value=="?" { reply(mut s,"\x1b]10;rgb:e8e8/f0f0/f0f0\x1b\\") }
+    else if tag=="11" && value=="?" { reply(mut s,"\x1b]11;rgb:1010/1717/1818\x1b\\") }
     // OSC 52 clipboard reads/writes and unknown extensions are deliberately ignored.
 }
 priv fn escape_code(mut s:Screen,b:u8) {

@@ -1,0 +1,43 @@
+namespace boltterm
+
+test "Focus palette answers terminal color queries with the displayed defaults" {
+    let s=screen(40,5,0)
+    feed(mut s,"\x1b]10;?\x07\x1b]11;?\x07")
+    assert (s.answer.to_str() ?? "")=="\x1b]10;rgb:e8e8/f0f0/f0f0\x1b\\\x1b]11;rgb:1010/1717/1818\x1b\\"
+}
+
+test "Focus footer reserves space for settings and long paths" {
+    let d=example_tabs(1)
+    d.w=450.0
+    assert hit_chrome(d,427.0,d.h-12.0)== -16
+    assert hit_chrome(d,393.0,d.h-12.0)== -1
+    d.update_tag="v1.0.0"
+    assert hit_chrome(d,427.0,d.h-12.0)== -14
+    assert hit_chrome(d,427.0,d.h-FOOT-1.0)== -1
+}
+
+test "Smart History presentation is bounded to the alternate screen" {
+    let s=screen(80,24,8)
+    let snapshot="\x1b]777;BoltTermHistory;0|0|0|git|Exit 0|7|0|15|git status\x07"
+    feed(mut s,snapshot)
+    assert s.recall.is_empty()
+    feed(mut s,"original\x1b[?1049h")
+    feed(mut s,snapshot)
+    assert s.recall.len()==9 && s.recall[8]=="git status"
+    assert s.answer.is_empty()
+    feed(mut s,"\x1b[?1049l")
+    assert s.recall.is_empty() && row_text(s.g.lines[0],s.suffixes,0,80)=="original"
+}
+
+test "history clicks select only displayed commands and never send Return" {
+    let d=example_tabs(1)
+    let r=history_rect(d)
+    let fields=history_fields("0|0|0||details|7|0|5|git status|1|18|make test")
+    assert history_pointer(r,fields,r.x+50.0,r.y+r.h-100.0)=="\x1b[910;7~"
+    assert history_pointer(r,fields,r.x+50.0,r.y+r.h-134.0)=="\x1b[911;7~"
+    assert history_pointer(r,fields,r.x+50.0,r.y+r.h-168.0)==""
+    assert history_pointer(r,fields,r.x-5.0,r.y)=="\x1b"
+    assert history_fields("0|0|99|text|info|7|0|5|test").is_empty()
+    assert history_fields("0|0|0|text|info|7|exit|5|test").is_empty()
+    assert history_text("git %7C grep %257C")=="git | grep %7C"
+}

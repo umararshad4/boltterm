@@ -109,6 +109,10 @@ priv extern service Mac {
     @objc("accessibilityDisplayShouldReduceMotion") fn reduced(o:Obj) -> i8
     @objc_class("CABasicAnimation") fn animations() -> Obj
     @objc("animationWithKeyPath:") fn animation(c:Obj,key:Obj) -> Obj
+    @objc("presentationLayer") fn presentation(o:Obj) -> u64
+    @objc("position") fn layer_position(o:Obj) -> Point
+    @objc("functionWithName:") fn timing(c:Obj,name:Obj) -> Obj
+    @objc("setTimingFunction:") fn curve(o:Obj,timing:Obj)
     @objc("setDuration:") fn duration(o:Obj,t:f64)
     @objc_class("NSNumber") fn numbers() -> Obj
     @objc("numberWithDouble:") fn decimal(c:Obj,value:f64) -> Obj
@@ -200,11 +204,26 @@ priv fn finish_frame() needs { Mac } {
     Mac.flush(Mac.transaction())
 }
 
+// Explicit Core Animation transitions run on the compositor. The model
+// always holds the destination, so no event or redraw waits for motion.
+priv fn tween(layer:Obj,key:str,from:f64,to:f64,seconds:f64) needs { Mac } {
+    if from==to { return }
+    let property=ns(key)
+    let anim=Mac.animation(Mac.animations(),property)
+    Mac.duration(anim,seconds)
+    Mac.curve(anim,Mac.timing(appkit_class(c"CAMediaTimingFunction"),ns("easeOut")))
+    Mac.start(anim,Mac.decimal(Mac.numbers(),from))
+    Mac.stop(anim,Mac.decimal(Mac.numbers(),to))
+    Mac.animate(layer,anim,property)
+}
+priv fn reduce_motion() -> bool needs { Mac } {
+    Mac.reduced(Mac.shared_workspace(appkit_class(c"NSWorkspace")))!=0
+}
+priv fn fade_in(layer:Obj) needs { Mac } {
+    if !reduce_motion() { tween(layer,"opacity",0.35,1.0,0.12) }
+}
 priv fn entrance(layer:Obj) needs { Mac } {
-    if Mac.reduced(Mac.shared_workspace(appkit_class(c"NSWorkspace")))!=0 { return }
-    let anim=Mac.animation(Mac.animations(),ns("opacity"))
-    Mac.duration(anim,0.10)
-    Mac.start(anim,Mac.decimal(Mac.numbers(),0.3))
-    Mac.stop(anim,Mac.decimal(Mac.numbers(),1.0))
-    Mac.animate(layer,anim,ns("appear"))
+    if reduce_motion() { return }
+    tween(layer,"opacity",0.45,1.0,0.12)
+    tween(layer,"transform.translation.y",-5.0,0.0,0.16)
 }

@@ -263,6 +263,8 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     press(w,mut d,m,0,0,"/usr/bin/vim -Nu NONE -i NONE -n boltterm-qa.txt")
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,0,"[New") || !d.tabs[0].panes[0].s.alt { return 21 }
+    action(w,mut d,m,4)
+    if !d.notice.contains("shell prompt") { return 65 }
     press(w,mut d,m,0,0,"iBoltTerm Vim check")
     press(w,mut d,m,53,0,"")
     press(w,mut d,m,0,0,":wq")
@@ -280,13 +282,14 @@ priv fn journey(mut d:Desk,show_window:bool) -> u8 needs { Intake,std.tasks.Task
     press(w,mut d,m,0,0,"echo fresh-shell")
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,2,"fresh-shell") { return 52 }
-    press(w,mut d,m,15,CTRL,"r")
+    action(w,mut d,m,4)
     if !await_prompt(w,mut d,mut sc,mut m,0,"Smart History") || !d.tabs[0].panes[0].s.alt { return 59 }
+    if sc.popup.is_none() || d.tabs[0].panes[0].s.recall.is_empty() { return 64 }
     press(w,mut d,m,0,0,"fresh-she")
     if !await_prompt(w,mut d,mut sc,mut m,0,"> fresh-she") { return 60 }
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,2,"❯ echo fresh-shell") || d.tabs[0].panes[0].s.alt { return 61 }
-    if d.tabs[0].panes[0].s.prompt_count!=2 { return 62 }
+    if d.tabs[0].panes[0].s.prompt_count!=2 || sc.popup.is_some() { return 62 }
     press(w,mut d,m,0,0," from-picker")
     press(w,mut d,m,36,0,"\r")
     if !await_prompt(w,mut d,mut sc,mut m,3,"fresh-shell from-picker") ||

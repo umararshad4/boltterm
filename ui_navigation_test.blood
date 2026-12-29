@@ -22,14 +22,30 @@ test "toolbar controls stay distinct and active tabs remain reachable" {
             assert hit_tab(d,bar.left+(j-bar.first).to_f64()*bar.width+21.0,25.0)==j.to_i64()
             assert hit_tab(d,bar.add+15.0,25.0)== -2
             if bar.count<24 { assert hit_tab(d,bar.add+49.0,25.0)== -6 }
-            assert hit_tab(d,w-141.0,25.0)== -5
-            assert hit_tab(d,w-106.0,25.0)== -3
+            let mark=focus_mark(d)
+            let left=bar.left+(j-bar.first).to_f64()*bar.width
+            assert mark.x>left && mark.w>0.0 && mark.x+mark.w<left+bar.width
+            assert hit_tab(d,w-162.0,25.0)== -5
+            assert hit_tab(d,w-129.0,25.0)== -15
+            assert hit_tab(d,w-96.0,25.0)== -3
             assert hit_tab(d,w-40.0,25.0)== -4
             assert hit_tab(d,w-106.0,1.0)== -1
             assert hit_tab(d,40.0,24.0)== -1
         }
     }
 }
+test "Focus tabs stay compact and Find never overlaps a tab marker" {
+    let d=example_tabs(1)
+    d.w=1600.0
+    let bar=tab_strip(d)
+    assert bar.add==bar.left+bar.width && bar.width<=148.0
+    d.hover= -15
+    assert hover_hint(d).contains("History")
+    d.w=450.0; d.mode=1
+    assert focus_mark(d).w==0.0
+    assert hit_tab(d,d.w-129.0,25.0)== -1
+}
+
 test "short windows and filtered tab switching keep selection inside the list" {
     let d=example_tabs(24)
     d.w=450.0; d.h=255.0
@@ -65,6 +81,9 @@ test "only the visible close target closes and footer controls match their state
     assert hit_tab(d,end-21.0,10.0)==0
     assert hit_tab(d,end+bar.width-21.0,25.0)==1
     assert hit_chrome(d,32.0,d.h-12.0)== -7
+    assert hit_chrome(d,d.w-22.0,d.h-12.0)== -16
+    d.update_tag="v1.0.0"
+    assert hit_chrome(d,d.w-22.0,d.h-12.0)== -14
     assert hit_chrome(d,d.w-150.0,d.h-12.0)== -1
     shift_rows(mut d.tabs[0].panes[0].s.g,0,2,1,true,true)
     scroll_by(mut d.tabs[0].panes[0].s.g,0.25)

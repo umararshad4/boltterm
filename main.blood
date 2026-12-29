@@ -1,6 +1,6 @@
 namespace boltterm
 
-priv const VERSION:str="0.5.0"
+priv const VERSION:str="0.6.0"
 
 pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Process,std.sys.Fs } fails { std.sys.IoError } {
     let a=std.os.args()
@@ -30,7 +30,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
     let pref=load_prefs(home)
     let profile=pref.profile.clone()
     let command:Vec<str>=[]
-    let demo=false; let verify=false
+    let demo=false; let verify=false; let standby=false
     let cols:u64=0; let rows:u64=0
     let greet=pref.greeting
     let i:u64=0
@@ -41,6 +41,7 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
             i+=1
         } else if arg=="--ui-test" { verify=true }
         else if arg=="--demo" { demo=true }
+        else if arg=="--standby" { standby=true }
         else if arg=="--grid" {
             let spec=(a.get_cloned(i) ?? return 2).split("x")
             if spec.len()!=2 { return 2 }
@@ -66,6 +67,8 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
             std.sys.Stdio.eprintln("Unsupported shell profile.")
             return 2
         }
+        let ready=keep_window_ready(pref,parent.ends_with("/Contents"),Mac.parent_pid(),!command.is_empty(),demo)
+        if standby && !login_standby(a,ready) { return 2 }
         // Normal launches set up and validate the profile in spawn_pane.
         if a.get_cloned(0)==.Some("--probe") {
             if !shell_env(profile,paths) { std.sys.Stdio.eprintln("Could not load a supported profile or state directory."); return 2 }
@@ -83,7 +86,6 @@ pub fn main() -> u8 needs { std.sys.Stdio,std.sys.Clock,std.sys.Env,std.sys.Proc
             defer Mac.drain(pool)
             return journey(mut d,demo)?
         }
-        let ready=keep_window_ready(d.saved,parent.ends_with("/Contents"),Mac.parent_pid(),!command.is_empty(),demo)
-        return desktop(mut d,command,demo,ready)?
+        return desktop(mut d,command,demo,ready,standby)?
     }
 }

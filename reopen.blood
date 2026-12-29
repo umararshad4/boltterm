@@ -126,3 +126,25 @@ test "close button uses native bounds and cancels outside" {
     assert !inside_close(Point {x:14.0,y:7.0},r)
     assert !inside_close(Point {x:7.0,y: -1.0},r)
 }
+
+test "login standby requires an opted-in app and cannot swallow commands" {
+    assert login_standby(["--standby"],true)
+    assert login_standby(["-psn_0_123","--standby"],true)
+    assert !login_standby(["--standby"],false)
+    assert !login_standby([],true)
+    assert !login_standby(["-e","/usr/bin/printf","--standby"],true)
+    assert !login_standby(["--profile","fast","--standby"],true)
+}
+
+// Only a GUI launch with keep_ready enabled may start without a window.
+// Never consume a flag belonging to a program passed through -e.
+priv fn login_standby(args:Vec<str>,ready:bool) -> bool {
+    if !ready { return false }
+    let found=false
+    for arg in args {
+        if arg.starts_with("-psn_") { continue }
+        if arg!="--standby" || found { return false }
+        found=true
+    }
+    found
+}

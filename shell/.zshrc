@@ -42,6 +42,30 @@ function _boltterm_complete {
   if (( $+functions[_boltterm_cd] )); then compdef _cd cd z; fi
 }
 if [[ $BOLTTERM_PROFILE == fast ]]; then
+  # Keep checkout data in a prompt variable, never in the format string.
+  PROMPT='%F{#74e1b2}%1~%f%9(V. %F{#beb0ff}⎇ %9v%f.) %(?.%F{#74e1b2}.%F{#fa9989})❯%f '
+  zmodload -i zsh/system
+  function _boltterm_branch {
+    emulate -L zsh
+    local dir=$PWD fd ref
+    psvar[9]=""
+    while [[ ! -e $dir/.git && ! -L $dir/.git ]]; do
+      [[ $dir != / ]] || return 0
+      dir=${dir:h}
+    done
+    # Skip linked worktrees, special files and detached HEAD. No git process.
+    local head=$dir/.git/HEAD
+    [[ ! -L $dir/.git && -d $dir/.git && ! -L $head && -f $head ]] || return 0
+    sysopen -r -o nofollow,cloexec,nonblock -u fd -- "$head" || return 0
+    sysread -i $fd -s 257 ref
+    exec {fd}<&-
+    [[ $ref == "ref: refs/heads/"* && ${#ref} -le 256 ]] || return 0
+    ref=${ref#ref: refs/heads/}
+    ref=${ref%$'\n'}
+    [[ $ref != *[[:space:][:cntrl:]]* ]] || return 0
+    psvar[9]=$ref
+  } 2>/dev/null
+
   # Pay for the completion registry on first Tab. ZLE keeps editing while
   # normal history suggestions run without a completion subprocess.
   function _boltterm_tab {
@@ -137,6 +161,7 @@ fi
 autoload -Uz add-zsh-hook
 function _boltterm_precmd {
   local last_status=$?
+  if [[ $BOLTTERM_PROFILE == fast ]]; then _boltterm_branch; fi
   if [[ -t 1 && $TERM_PROGRAM == BoltTerm ]]; then
     # Emit the prompt marker last, even when the PTY splits the write.
     if [[ $PWD != *[[:cntrl:]]* ]]; then

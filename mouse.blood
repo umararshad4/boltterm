@@ -8,9 +8,12 @@ priv fn hit_tab(d:Desk,x:f64,y:f64) -> i64 {
         if x>=d.w-96.0 { return -11 }
         return -1
     }
-    if x>=d.w-80.0 { return -4 }
-    if x>=d.w-125.0 { return -3 }
-    if x>=d.w-159.0 { return -5 }
+    let tools=d.w-TOOLS_WIDTH
+    if x>=d.w-72.0 { return -4 }
+    if x>=tools+3.0*TOOL_STEP { return -1 }
+    if x>=tools+2.0*TOOL_STEP { return -3 }
+    if x>=tools+TOOL_STEP { return -15 }
+    if x>=tools { return -5 }
     let bar=tab_strip(d)
     if x<bar.left { return -1 }
     let k=((x-bar.left)/bar.width).to_u64()
@@ -29,9 +32,10 @@ priv fn hit_chrome(d:Desk,x:f64,y:f64) -> i64 {
     if y<d.h-FOOT || y>d.h || x<0.0 || x>=d.w { return -1 }
     let tab=d.tabs[d.active]
     let p=tab.panes[tab.focus]
-    if !d.update_tag.is_empty() && x>=d.w-87.0 && x<d.w-9.0 && y>=d.h-25.0 && y<d.h-3.0 { return -14 }
+    if !d.update_tag.is_empty() && x>=d.w-87.0 && x<d.w-9.0 && y>=d.h-26.0 && y<d.h-4.0 { return -14 }
+    if d.update_tag.is_empty() && x>=d.w-37.0 && x<d.w-7.0 && y>=d.h-26.0 && y<d.h-4.0 { return -16 }
     if x>=7.0 && x<=profile_end(p.profile) { return -7 }
-    if x>=d.w-188.0 && x<=d.w-100.0 {
+    if x>=d.w-198.0 && x<=d.w-114.0 {
         if p.s.g.offset>0 || p.s.g.fraction>0.0 { return -9 }
         if tab.panes.len()>1 { return -8 }
     }
@@ -130,6 +134,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
             d.hover= -1
         } else if hover== -4 { open_panel(mut d,PANEL_ACTIONS) }
         else if hover== -5 { action(ui,mut d,m,3) }
+        else if hover== -15 { action(ui,mut d,m,4) }
         else if hover== -6 { open_panel(mut d,PANEL_TABS) }
         else { Mac.drag(ui.win,ev) }
         return true
@@ -138,7 +143,7 @@ priv fn pointer(ui:Window,mut d:Desk,ev:Obj,kind:u64,m:Metrics) -> bool needs { 
         if hover== -14 {
             if !open_release() { d.notice="Could not open GitHub Releases"; d.chrome=true }
         }
-        else if hover== -7 { open_panel(mut d,PANEL_SETTINGS) }
+        else if hover== -7 || hover== -16 { open_panel(mut d,PANEL_SETTINGS) }
         else if hover== -8 && d.tabs[t].zoomed { toggle_zoom(mut d) }
         else if hover== -8 {
             let k=d.tabs[t].focus

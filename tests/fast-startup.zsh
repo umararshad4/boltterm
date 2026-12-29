@@ -44,3 +44,29 @@ env -i HOME="$tmp" PATH=/usr/bin:/bin ZDOTDIR="$root" TERM=xterm-256color \
     for hook in $precmd_functions; do "$hook"; done
     (( ${+widgets[test-original-1-self-insert]} ))
   '
+
+# A branch is prompt data, never an expression or a source of terminal escapes.
+mkdir -p "$tmp/repo/.git" "$tmp/repo/lib"
+mkfifo "$tmp/fifo"
+env -i HOME="$tmp" PATH=/usr/bin:/bin ZDOTDIR="$root" TERM=xterm-256color \
+  TERM_PROGRAM=BoltTerm BOLTTERM_PROFILE=fast BOLTTERM_STATE="$tmp/state" \
+  BOLTTERM_SMART_CD=0 /bin/zsh -di -c '
+    setopt promptsubst
+    cd "$HOME/repo/lib"
+    print -r -- "ref: refs/heads/topic/%F{red}\$(>OWNED)" > ../.git/HEAD
+    _boltterm_precmd
+    [[ ${(%%)PROMPT} == *"lib"*"topic/%F{red}\$(>OWNED)"*"❯"*" " && ! -e OWNED ]] || exit 7
+    print -r -- "ref: refs/heads/main" > ../.git/HEAD
+    _boltterm_precmd
+    [[ ${(%%)PROMPT} == *main* && ${(%%)PROMPT} != *topic* ]] || exit 8
+    printf -v unsafe "ref: refs/heads/bad\033[0m"
+    for text in "a123456" "$unsafe"; do
+      print -r -- "$text" > ../.git/HEAD
+      _boltterm_precmd
+      [[ ${(%%)PROMPT} != *"⎇"* ]] || exit 9
+    done
+    /bin/ln -sf "$HOME/fifo" ../.git/HEAD
+    _boltterm_precmd
+    [[ ${(%%)PROMPT} != *"⎇"* ]] || exit 10
+  '
+print "Fast prompt shows the folder and safely refreshes the branch."

@@ -23,8 +23,13 @@ priv fn action_key(n:u64) -> str {
 priv const PANEL_ACTIONS:u8=0
 priv const PANEL_SETTINGS:u8=1
 priv const PANEL_TABS:u8=2
-priv const ITEM_HEIGHT:f64=38.0
-priv const FIRST_ITEM:f64=60.0
+priv const PANEL_SURFACE:u32=0x192324
+priv const PANEL_INK:u32=0xc0cece
+priv const PANEL_HEADER:f64=48.0
+priv const PANEL_INSET:f64=7.0
+priv const ITEM_HEIGHT:f64=36.0
+priv const FIRST_ITEM:f64=54.0
+priv const PANEL_TRIM:f64=96.0
 priv fn destructive(n:u64) -> bool { n==11 || n==18 || n==19 }
 
 priv fn menu_order() -> [u64;26] {
@@ -70,14 +75,14 @@ priv fn palette_count(d:Desk) -> u64 {
     palette_ids(d).len()
 }
 priv fn popup_rect(d:Desk) -> Rect {
-    let w=std.num.min(524.0,d.w-36.0)
+    let w=std.num.min(445.0,d.w-36.0)
     let limit=if d.panel==PANEL_SETTINGS { 5.0 } else { 8.0 }
-    let rows=std.num.clamp(std.f64.floor((d.h-TOP-114.0)/ITEM_HEIGHT),1.0,limit)
-    let h=104.0+rows*ITEM_HEIGHT
+    let rows=std.num.clamp(std.f64.floor((d.h-TOP-PANEL_TRIM-10.0)/ITEM_HEIGHT),1.0,limit)
+    let h=PANEL_TRIM+rows*ITEM_HEIGHT
     let gap=std.num.max(0.0,d.h-TOP-h)
     Rect {x:std.f64.floor((d.w-w)/2.0),y:std.f64.floor(gap*0.60),w:w,h:h}
 }
-priv fn page_size(rect:Rect) -> u64 { std.num.max(1,((rect.h-104.0)/ITEM_HEIGHT).to_u64()) }
+priv fn page_size(rect:Rect) -> u64 { std.num.max(1,((rect.h-PANEL_TRIM)/ITEM_HEIGHT).to_u64()) }
 priv fn dismiss_panel(mut d:Desk) {
     d.mode=0; d.panel=PANEL_ACTIONS; d.hover= -1
     d.query=""; d.selected=false; d.caret=std.u64.MAX
@@ -105,7 +110,7 @@ priv fn palette_top(d:Desk,count:u64,rows:u64) -> u64 {
 priv fn palette_row(d:Desk,x:f64,y:f64,count:u64) -> Option<u64> {
     let r=popup_rect(d)
     let local=y-(d.h-r.y-r.h)-FIRST_ITEM
-    if x<r.x+9.0 || x>=r.x+r.w-9.0 || local<0.0 { return .None }
+    if x<r.x+PANEL_INSET || x>=r.x+r.w-PANEL_INSET || local<0.0 { return .None }
     let row=(local/ITEM_HEIGHT).to_u64()
     let rows=page_size(r)
     let n=palette_top(d,count,rows)+row
@@ -146,15 +151,15 @@ priv fn action_detail(d:Desk,n:u64) -> str {
 }
 
 priv fn panel_glyph(c:Canvas,n:u64,y:f64,ink:u32,bg:u32) needs { Draw,Mac } {
-    if n==0 || n==5 || n==6 || n==7 { window_icon(c,21.0,y-6.0,false,false,ink,bg) }
-    else if n==1 || n==2 || n==8 { window_icon(c,21.0,y-6.0,n==2,true,ink,bg) }
-    else if n==3 { search_icon(c,21.0,y-7.0,ink,bg) }
+    if n==0 || n==5 || n==6 || n==7 { window_icon(c,18.0,y-6.0,false,false,ink,bg) }
+    else if n==1 || n==2 || n==8 { window_icon(c,18.0,y-6.0,n==2,true,ink,bg) }
+    else if n==3 { search_icon(c,18.0,y-7.0,ink,bg) }
     else {
         let icon=match n {
             4=>"↺",9=>"↑",10=>"↓",11=>"⌫",12=>"+",13=>"−",14=>"A",15=>"⧉",16=>"⇥",
             17=>"⤢",18=>"×",19=>"⎋",21=>"A",27=>"⚙",28=>"⇄",29 | 30=>"⧉",31=>"⤢",_=>"›",
         }
-        ui_label(c,icon,22.0,y-5.0,15.0,ink,false)
+        ui_label(c,icon,19.0,y-5.0,15.0,ink,false)
     }
 }
 priv fn settings_name(id:u64) -> str {
@@ -168,63 +173,73 @@ priv fn settings_row(c:Canvas,d:Desk,id:u64,y:f64,ink:u32,fill:u32) needs { Draw
     let current=action_detail(d,id)
     if id<=24 {
         let selected=current=="✓"
-        pill(c,22.0,y+11.0,15.0,15.0,7.5,if selected { ACCENT } else { MUTED })
-        pill(c,23.5,y+12.5,12.0,12.0,6.0,fill)
-        if selected { pill(c,26.0,y+15.0,7.0,7.0,3.5,ACCENT) }
+        pill(c,18.0,y+10.0,15.0,15.0,7.5,if selected { ACCENT } else { MUTED })
+        pill(c,19.5,y+11.5,12.0,12.0,6.0,fill)
+        if selected { pill(c,22.0,y+14.0,7.0,7.0,3.5,ACCENT) }
         let hint=if id==22 { "Loads completion on Tab" } else if id==23 { "Uses your .zshrc" } else { "Includes Git shortcuts" }
-        ui_label(c,hint,151.0,y+14.0,12.0,MUTED,false)
-        if selected { ui_label(c,"Default",w-77.0,y+14.0,12.0,ACCENT,true) }
+        caption(c,hint,137.0,y+13.5,w-224.0,12.0,MUTED,false,false)
+        if selected { panel_trailing(c,"Default",y+13.5,ACCENT) }
     } else if id==25 {
-        ui_label(c,"⌘",21.0,y+13.0,15.0,MUTED,false)
+        ui_label(c,"⌘",18.0,y+12.0,15.0,MUTED,false)
         let yes=d.saved.greeting
-        pill(c,w-62.0,y+9.0,35.0,20.0,10.0,if yes { ACCENT } else { 0x576171 })
-        pill(c,w-(if yes { 45.0 } else { 60.0 }),y+11.0,16.0,16.0,8.0,if yes { 0x16392e } else { BRIGHT })
+        pill(c,w-56.0,y+8.0,35.0,20.0,10.0,if yes { ACCENT } else { 0x506161 })
+        pill(c,w-(if yes { 39.0 } else { 54.0 }),y+10.0,16.0,16.0,8.0,if yes { PAPER } else { BRIGHT })
     } else {
-        ui_label(c,"A",23.0,y+14.0,14.0,MUTED,true)
-        keycap(c,"−",w-103.0,y+8.0,false)
-        ui_label(c,current,w-91.0,y+14.0,12.5,BRIGHT,false)
-        keycap(c,"+",w-26.0,y+8.0,false)
+        ui_label(c,"A",20.0,y+13.0,14.0,MUTED,true)
+        keycap(c,"−",w-103.0,y+7.5,false)
+        ui_label(c,current,w-91.0,y+13.5,12.5,BRIGHT,false)
+        keycap(c,"+",w-26.0,y+7.5,false)
     }
-    ui_label(c,settings_name(id),50.0,y+14.0,13.5,ink,true)
+    ui_label(c,settings_name(id),44.0,y+13.0,13.0,ink,false)
+}
+// Align the ends of shortcuts, labels and counts using native glyph widths.
+priv fn panel_trailing(c:Canvas,text:str,y:f64,ink:u32) needs { Draw,Mac } {
+    let line=make_line(Draw.ui(appkit_class(c"NSFont"),11.5,0.0),text,ink)
+    defer Draw.free(line)
+    Draw.position(c.context,c.width-21.0-std.f64.ceil(Draw.advance_line(line,0,0,0)),y)
+    Draw.draw_line(line,c.context)
 }
 priv fn panel_row(c:Canvas,d:Desk,id:u64,y:f64,selected:bool) needs { Draw,Mac } {
     let w=c.width
     let warning=destructive(id)
-    let fill=if !selected { 0x1a2029u32 } else if warning { 0x402931u32 } else { 0x23413du32 }
-    let ink=if warning { 0xff9a95u32 } else if selected { 0xc7f8e2u32 } else { BRIGHT }
-    if selected { pill(c,9.0,y,w-18.0,ITEM_HEIGHT-1.0,8.0,fill) }
+    let fill=if !selected { PANEL_SURFACE } else if warning { 0x402b2b } else { 0x233c36 }
+    let ink=if warning { 0xffaaa0u32 } else if selected { BRIGHT } else { PANEL_INK }
+    if selected { pill(c,PANEL_INSET,y,w-2.0*PANEL_INSET,ITEM_HEIGHT,7.0,fill) }
     if d.panel==PANEL_SETTINGS { settings_row(c,d,id,y,ink,fill); return }
     let tint=if selected { ACCENT } else { MUTED }
     if id>=64 {
         let i=id-64
         let tab=d.tabs[i]
         let p=tab.panes[tab.focus]
-        ui_label(c,"${i+1}",22.0,y+14.0,12.0,tint,true)
+        ui_label(c,"${i+1}",18.0,y+13.5,12.0,tint,true)
         let path=short_path(p,d.paths.home)
         caption(c,if path.is_empty() { title_for(p,d.paths.home) } else { path.clone() },
-            50.0,y+14.0,w-144.0,13.0,ink,selected,true)
-        if i==d.active { ui_label(c,"Current",w-77.0,y+14.0,12.0,ACCENT,true) }
-        else if i<9 { keycap(c,"⌘ ${i+1}",w-24.0,y+8.0,selected) }
+            44.0,y+13.0,w-128.0,13.0,ink,false,true)
+        if i==d.active { panel_trailing(c,"Current",y+13.5,ACCENT) }
+        else if i<9 { panel_trailing(c,"⌘ ${i+1}",y+13.5,MUTED) }
         return
     }
     panel_glyph(c,id,y+18.0,if warning { ink } else { tint },fill)
-    ui_label(c,action_name(id),50.0,y+14.0,13.5,ink,selected)
+    ui_label(c,action_name(id),44.0,y+13.0,13.0,ink,false)
     let detail=action_detail(d,id)
-    if !detail.is_empty() { keycap(c,detail,w-24.0,y+8.0,selected && !warning) }
+    if !detail.is_empty() { panel_trailing(c,detail,y+13.5,MUTED) }
 }
 
 priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
-    if d.mode!=2 {
+    let tab=d.tabs[d.active]
+    let fields=tab.panes[tab.focus].s.recall
+    let history=d.mode==0 && !fields.is_empty()
+    if d.mode!=2 && !history {
         if sc.popup is .Some(c) { dispose(c); sc.popup=.None }
         if sc.shade is .Some(bg) { dispose(bg); sc.shade=.None }
         return
     }
-    let rect=popup_rect(d)
+    let rect=if history { history_rect(d) } else { popup_rect(d) }
     if sc.shade.is_none() {
         // Stretch a single translucent pixel to avoid a second Retina framebuffer.
         let shadow=canvas(root,Rect {x:0.0,y:0.0,w:1.0,h:1.0},1.0)
         Mac.opaque(shadow.layer,0)
-        Draw.fill(shadow.context,0.01,0.02,0.04,0.42)
+        Draw.fill(shadow.context,0.02,0.035,0.06,0.32)
         Draw.rect(shadow.context,Rect {x:0.0,y:0.0,w:1.0,h:1.0})
         show(shadow)
         Mac.frame(shadow.layer,Rect {x:0.0,y:0.0,w:d.w,h:d.h-TOP})
@@ -242,17 +257,22 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
     }
     let c=sc.popup ?? return
     let h=rect.h; let w=rect.w
-    box(c,0.0,0.0,w,h,0x485463)
-    pill(c,1.0,1.0,w-2.0,h-2.0,13.0,0x1a2029)
-    box(c,1.0,h-53.0,w-2.0,1.0,0x323b46)
-    if d.panel==PANEL_SETTINGS {
-        ui_label(c,"Settings",22.0,h-33.0,16.0,BRIGHT,true)
-        ui_label(c,"Changes save automatically",111.0,h-32.0,12.0,MUTED,false)
-    } else {
-        search_icon(c,22.0,h-34.0,ACCENT,0x1a2029)
-        input_field(c,d,if d.panel==PANEL_TABS { "Find a tab by folder or number" } else { "Search actions" },50.0,h-32.0,w-116.0,15.0)
+    box(c,0.0,0.0,w,h,0x3b4545)
+    pill(c,1.0,1.0,w-2.0,h-2.0,13.0,PANEL_SURFACE)
+    box(c,1.0,h-PANEL_HEADER,w-2.0,1.0,RULE)
+    if history {
+        draw_history(c,fields,d.paths.home)
+        show(c)
+        return
     }
-    keycap(c,"esc",w-19.0,h-37.0,false)
+    if d.panel==PANEL_SETTINGS {
+        ui_label(c,"Settings",18.0,h-30.0,15.0,BRIGHT,true)
+        ui_label(c,"Changes save automatically",96.0,h-29.0,12.0,MUTED,false)
+    } else {
+        search_icon(c,17.0,h-31.0,MUTED,PANEL_SURFACE)
+        input_field(c,d,if d.panel==PANEL_TABS { "Find a tab by folder or number" } else { "Search actions" },42.0,h-29.0,w-107.0,14.0)
+    }
+    keycap(c,"Esc",w-16.0,h-34.5,false)
     let actions=palette_ids(d)
     let max=page_size(rect)
     let first=palette_top(d,actions.len(),max)
@@ -266,7 +286,7 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
         ui_label(c,what,23.0,h-88.0,13.0,BRIGHT,true)
         ui_label(c,"Press ⌃U to clear your search.",23.0,h-111.0,12.0,MUTED,false)
     }
-    box(c,1.0,36.0,w-2.0,1.0,0x303946)
+    box(c,1.0,35.0,w-2.0,1.0,RULE)
     let focus=actions.get_cloned(d.choice) ?? 999
     let hint=if d.panel==PANEL_SETTINGS {
         if focus==26 { "← →  Adjust size     ↵  Save current size" }
@@ -275,14 +295,14 @@ priv fn overlay(mut sc:Scene,d:Desk,root:Obj) needs { Draw,Mac } {
         else if destructive(focus) { "↑ ↓  Navigate     ↵  Review" }
         else { "↑ ↓  Navigate     ↵  Select" }
     let info=if d.panel==PANEL_SETTINGS && !d.notice.is_empty() { d.notice.clone() } else { hint.clone() }
-    caption(c,info,21.0,14.0,w-114.0,11.5,MUTED,false,false)
+    caption(c,info,18.0,13.0,w-104.0,11.5,MUTED,false,false)
     let position=if actions.is_empty() { "0 results" } else { "${d.choice+1}  /  ${actions.len()}" }
-    ui_label(c,position,w-75.0,14.0,11.5,MUTED,false)
+    panel_trailing(c,position,13.0,MUTED)
     if actions.len()>max {
         let track=max.to_f64()*ITEM_HEIGHT
         let bar=track*max.to_f64()/actions.len().to_f64()
         let dist=track*first.to_f64()/actions.len().to_f64()
-        pill(c,w-6.0,h-FIRST_ITEM-bar-dist,3.0,bar,1.5,0x596576)
+        pill(c,w-5.0,h-FIRST_ITEM-bar-dist,2.0,bar,1.0,0x5d7070)
     }
     show(c)
 }
@@ -293,7 +313,14 @@ priv fn action(w:Window,mut d:Desk,m:Metrics,n:u64) needs { Mac,Pty,std.sys.Fs }
     match n {
         0 | 1 | 2 => add_shell(mut d,profile,n!=0,n==2,m),
         3 => { d.mode=1 },
-        4 => send_input(mut d.tabs[t].panes[k],"\x12"),
+        4 => {
+            // Ctrl+R means redo in Vim. Only the shell prompt owns this button.
+            let p=d.tabs[t].panes[k]
+            if !p.s.recall.is_empty() { send_input(mut d.tabs[t].panes[k],"\x1b") }
+            else if p.s.alt || !p.s.at_prompt || busy(p) {
+                d.notice="Return to the shell prompt to search history"
+            } else { send_input(mut d.tabs[t].panes[k],"\x12") }
+        },
         5 => add_shell(mut d,"personal",false,false,m),
         6 => add_shell(mut d,"omz",false,false,m),
         7 => add_shell(mut d,"fast",false,false,m),
@@ -399,7 +426,7 @@ priv fn palette_click(w:Window,mut d:Desk,m:Metrics,x:f64,y:f64) needs { Mac,Pty
     let r=popup_rect(d)
     let top=d.h-r.y-r.h
     if x<r.x || x>r.x+r.w || y<top || y>=top+r.h { dismiss_panel(mut d); return }
-    if x>=r.x+r.w-54.0 && y<top+51.0 { dismiss_panel(mut d); return }
+    if x>=r.x+r.w-54.0 && y<top+PANEL_HEADER { dismiss_panel(mut d); return }
     let list=palette_ids(d)
     let n=palette_row(d,x,y,list.len()) ?? return
     let id=list[n]
@@ -431,4 +458,26 @@ test "palette scroll, hover, bounds and visible profile feedback" {
     assert d.page+page_size(r)==choices("").len()
     assert d.choice<choices("").len()
     assert action_detail(d,22)=="✓" && action_detail(d,24)==""
+}
+
+test "Focus palette hit targets match the compact header, rows and footer" {
+    let d=workspace(Paths {home:"",root:"",original:""},"","fast")
+    for height in [255.0f64,710.0] {
+        d.h=height
+        d.w=450.0
+        for panel in [PANEL_ACTIONS,PANEL_SETTINGS,PANEL_TABS] {
+            d.panel=panel
+            let r=popup_rect(d)
+            let top=d.h-r.y-r.h+FIRST_ITEM
+            let count=page_size(r)
+            let left=r.x+PANEL_INSET
+            assert r.x>=0.0 && r.x+r.w<=d.w && r.y>=0.0 && r.y+r.h<=d.h
+            assert palette_row(d,left-1.0,top,count).is_none()
+            assert palette_row(d,left,top-1.0,count).is_none()
+            assert palette_row(d,left,top,count)==.Some(0)
+            let end=top+count.to_f64()*ITEM_HEIGHT
+            assert palette_row(d,r.x+r.w-PANEL_INSET-1.0,end-1.0,count)==.Some(count-1)
+            assert palette_row(d,left,end,count).is_none()
+        }
+    }
 }

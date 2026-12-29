@@ -17,6 +17,7 @@ priv fn shell_env(profile:str,paths:Paths) -> bool needs { Pty,std.sys.Fs } {
     if !(st.kind is .Dir) || (st.mode & 18u16)!=0 || !(std.sys.Fs.exists("$root/.zshrc") ?? false) { return false }
     provide { std.mem.Arena } {
         if Pty.env(c"TERM",c"xterm-256color",1)!=0 || Pty.env(c"COLORTERM",c"truecolor",1)!=0 ||
+            Pty.env(c"BOLTTERM_HISTORY_VIEW",c"focus",1)!=0 ||
             Pty.env(c"TERM_PROGRAM",c"BoltTerm",1)!=0 ||
             Pty.env(c"TERM_PROGRAM_VERSION",std.ffi.CStr.from_str(VERSION) ?? return false,1)!=0 ||
             Pty.env(c"BOLTTERM_STATE",std.ffi.CStr.from_str(state) ?? return false,1)!=0 ||

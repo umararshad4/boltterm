@@ -1,0 +1,35 @@
+namespace recall
+
+// One bounded, display-only snapshot for the native window. ZLE and the
+// search process still own all input, matching and insertion. Other terminals
+// continue to receive just the ordinary ANSI interface.
+priv fn display_field(text:str) -> str {
+    if !printable(text) { return "" }
+    clipped(text.replace("%","%25").replace("|","%7C"),300)
+}
+priv fn sheet(f:Filter,hits:Vec<Hit>,selected:u64,revision:u64) -> str {
+    let first=if selected<8 { 0u64 } else { selected-7 }
+    let detail=if f.query.is_empty() && f.scope==0 && f.status==0 { "No commands yet. Use smart-history import-atuin to import." } else { "No matches. Try fewer words or change filters." }
+    if selected<hits.len() {
+        let h=hits[selected]
+        let frequency=if h.count=="1" { "1 run" } else { "${h.count} runs" }
+        detail="Exit ${h.code}  ·  $frequency  ·  ${h.cwd}"
+    }
+    let out="\x1b]777;BoltTermHistory;${f.scope}|${f.status}|${selected-first}|${display_field(f.query)}|${display_field(detail)}|$revision"
+    for i in first..std.num.min(first+8,hits.len()) {
+        let h=hits[i]
+        let code=std.num.parse_u64(h.code) ?? 1
+        let ms=std.num.parse_u64(h.ms) ?? 0
+        out.push("|$code|$ms|${display_field(h.cmd)}")
+    }
+    out.push("\x07")
+    out
+}
+
+test "history display escapes separators and caps long fields" {
+    let f=Filter {cwd:"/",project:"/",session:"s",query:"git | grep %7C"}
+    let hits:Vec<Hit>=[Hit {cmd:"echo a|b",cwd:"/tmp",code:"0",ms:"3",count:"1"}]
+    let data=sheet(f,hits,0,1)
+    assert data.contains("git %7C grep %257C") && data.ends_with("|0|3|echo a%7Cb\x07")
+    assert display_field("\x1b[2J")==""
+}

@@ -1,9 +1,9 @@
 namespace boltterm
 
 priv const TOP:f64=51.0
-priv const FOOT:f64=29.0
-priv const PAD:f64=16.0
-priv const MARK:u32=0x345573
+priv const FOOT:f64=30.0
+priv const PAD:f64=18.0
+priv const MARK:u32=0x30574f
 
 priv struct Paint {
     // Canvas.width is the logical grid width. The layer and its backing
@@ -272,22 +272,28 @@ priv fn same_cells(a:Row,b:Row) -> bool {
 @derive(Copy)
 priv struct Selection { anchor:u64=0, end:u64=0 }
 priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,focus:bool) needs { Draw,Mac } {
+    if s.alt && !s.recall.is_empty() {
+        // Keep the underlying scrollback visible beneath the search sheet.
+        render_grid(mut view,s,s.spare,m,identity,Selection {},false)
+    } else { render_grid(mut view,s,s.g,m,identity,sel,focus) }
+}
+priv fn render_grid(mut view:Surface,s:Screen,g:Grid,m:Metrics,identity:u64,sel:Selection,focus:bool) needs { Draw,Mac } {
     let force=view.generation!=s.generation || view.identity!=identity
     if force { clear_shaped(mut view.shapes.view_of_mut()) }
     view.generation=s.generation
     view.identity=identity
     let lo=std.num.min(sel.anchor,sel.end); let hi=std.num.max(sel.anchor,sel.end)
-    let origin=s.g.lines.len()-s.g.h-s.g.offset
-    let count=s.g.h+1
+    let origin=g.lines.len()-g.h-g.offset
+    let count=g.h+1
     if count!=view.rows.len() { return }
-    let width=m.cw*s.g.w.to_f64()
-    let height=m.ch*s.g.h.to_f64()
-    let shift=std.f64.round(s.g.fraction*m.ch*view.scale)/view.scale
+    let width=m.cw*g.w.to_f64()
+    let height=m.ch*g.h.to_f64()
+    let shift=std.f64.round(g.fraction*m.ch*view.scale)/view.scale
     // Move the row container once, then recycle only the layers that crossed
     // a viewport boundary. Periodically rebase the local coordinates.
     let prior=view.bias
-    if !force && s.g.scrolls>=view.scrolls {
-        let delta=(s.g.scrolls-view.scrolls).to_i64()+view.offset.to_i64()-s.g.offset.to_i64()
+    if !force && g.scrolls>=view.scrolls {
+        let delta=(g.scrolls-view.scrolls).to_i64()+view.offset.to_i64()-g.offset.to_i64()
         if delta!=0 && delta<count.to_i64() && delta> -count.to_i64() {
             view.head=(view.head+(delta+count.to_i64()).to_u64())%count
             view.bias+=delta
@@ -310,24 +316,24 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         Mac.frame(view.content,Rect {x:0.0,y:y,w:width,h:height})
         view.shift=shift
     }
-    view.scrolls=s.g.scrolls; view.offset=s.g.offset
+    view.scrolls=g.scrolls; view.offset=g.offset
     let first=if shift>0.0 && origin>0 { 0u64 } else { 1u64 }
     for j in first..count {
         let y=(view.head+j+count-1)%count
-        let i=index(s.g,origin+j-1)
-        let rev=s.g.lines[i].rev
-        let pos=(origin+j-1)*s.g.w
-        let a=if pos<hi && pos+s.g.w>lo { sub(lo,pos) } else { 0u64 }
-        let b=if pos<hi && pos+s.g.w>lo { std.num.min(hi-pos,s.g.w) } else { 0u64 }
-        let x=if s.cursor && focus && j==s.g.y+s.g.offset+1 { s.g.x } else { s.g.w }
+        let i=index(g,origin+j-1)
+        let rev=g.lines[i].rev
+        let pos=(origin+j-1)*g.w
+        let a=if pos<hi && pos+g.w>lo { sub(lo,pos) } else { 0u64 }
+        let b=if pos<hi && pos+g.w>lo { std.num.min(hi-pos,g.w) } else { 0u64 }
+        let x=if s.cursor && focus && j==g.y+g.offset+1 { g.x } else { g.w }
         let stamp=x*8+s.shape.to_u64()
         let old=view.rows[y]
         if !force && old.rev==rev && old.from==a && old.to==b && old.caret==stamp { continue }
         // At high scroll rates a row can be invalidated and then reach the
         // same visual state before display. Compare actual cells, not hashes.
-        let used=s.g.lines[i].used
+        let used=g.lines[i].used
         let dirt=Damage {full:true}
-        if view.background!=0 && used==0 && a==b && x==s.g.w {
+        if view.background!=0 && used==0 && a==b && x==g.w {
             if !old.blank {
                 Mac.contents(old.surface.layer,view.background)
                 view.redraws+=1
@@ -343,7 +349,7 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         if j>first && used!=0 {
             let prior=view.rows[(y+count-1)%count]
             if prior.image!=0 && prior.caret==stamp && prior.from==a && prior.to==b &&
-                same_cells(s.g.lines[i],s.g.lines[index(s.g,origin+j-2)]) {
+                same_cells(g.lines[i],g.lines[index(g,origin+j-2)]) {
                 let c=old.surface
                 if old.image!=prior.image { Mac.contents(c.layer,prior.image); view.redraws+=1 }
                 if old.raster!=prior.raster {
@@ -357,7 +363,7 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
             }
         }
         if !force && old.surface.context!=0 && old.caret!=std.u64.MAX {
-            dirt=difference(s.g.lines[i],view.snapshots[y],s.g.w,old,a,b,stamp)
+            dirt=difference(g.lines[i],view.snapshots[y],g.w,old,a,b,stamp)
             if !dirt.full && dirt.count==0 {
                 view.rows[y]=Paint {surface:old.surface,raster:old.raster,image:old.image,rev:rev,from:a,to:b,caret:stamp}
                 continue
@@ -365,7 +371,7 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
         }
         let c=old.surface
         let raster=old.raster
-        let need=if view.background==0 { width } else { painted_width(s.g.lines[i],s.g.w,b,x,m) }
+        let need=if view.background==0 { width } else { painted_width(g.lines[i],g.w,b,x,m) }
         if c.context==0 || need>raster || need*2.0<=raster {
             let ctx=backing(need,m.ch,view.scale)
             if ctx==0 {
@@ -386,22 +392,22 @@ priv fn render(mut view:Surface,s:Screen,m:Metrics,identity:u64,sel:Selection,fo
             c.context=ctx
             dirt.full=true
         }
-        let stamped=!dirt.full && stamp_edits(c,m,s.g.lines[i],view.snapshots[y],dirt,old,a,b,stamp)
+        let stamped=!dirt.full && stamp_edits(c,m,g.lines[i],view.snapshots[y],dirt,old,a,b,stamp)
         if used>0 && view.snapshots[y].cap()==0 {
-            view.snapshots[y]=Vec.with_capacity(s.g.w)
+            view.snapshots[y]=Vec.with_capacity(g.w)
         }
         if !dirt.full && view.snapshots[y].len()==used {
             for k in 0..dirt.count {
                 let area=dirt.areas[k]
                 let stop=std.num.min(area.hi,used)
                 if area.lo>=stop { continue }
-                for col in area.lo..stop { view.snapshots[y][col]=cell_at(s.g.lines[i],col) }
+                for col in area.lo..stop { view.snapshots[y][col]=cell_at(g.lines[i],col) }
             }
         } else {
             view.snapshots[y].clear()
-            for k in 0..used { view.snapshots[y].push(cell_at(s.g.lines[i],k)) }
+            for k in 0..used { view.snapshots[y].push(cell_at(g.lines[i],k)) }
         }
-        let image=if stamped { 0u64 } else { paint_damage(mut view.shapes.view_of_mut(),c,m,s.g.lines[i],s.suffixes,s.g.w,a,b,x,s.shape,dirt) }
+        let image=if stamped { 0u64 } else { paint_damage(mut view.shapes.view_of_mut(),c,m,g.lines[i],s.suffixes,g.w,a,b,x,s.shape,dirt) }
         view.rows[y]=Paint {surface:c,raster:raster,image:image,rev:rev,from:a,to:b,caret:stamp}
         view.redraws+=1
     }

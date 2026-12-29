@@ -2,6 +2,12 @@
 
 [Overview](../README.md) · [Shortcuts](#keyboard-and-mouse) · [Build from source](#setup-and-development) · [Benchmarks](../bench/README.md)
 
+## Focus
+
+The mint line under a tab tracks the focused pane. From the right side of the title bar, search scrollback, open Smart History, split the pane, or open the command palette. Use the sliders at the bottom right or press ⌘, to change settings. When an update is available, click the profile at the bottom left to reach the same settings.
+
+Fast shows the current folder and the branch in a regular Git checkout. Detached HEADs and linked worktrees omit the branch. Personal keeps your own prompt. Tab and panel transitions respect the macOS Reduce Motion setting.
+
 ## Start
 
 Open BoltTerm.app or launch a session from a terminal.
@@ -26,6 +32,10 @@ The default profile is **Fast**. Press ⌘P for actions, ⇧⌘P to filter tabs 
 
 Fast and Oh My Zsh share up to 40,000 saved entries in `~/Library/Application Support/BoltTerm/history`. Start a command with a space to omit it from these profiles’ history. All profiles load the user's .zshenv. The app does not overwrite the user's startup files. The local settings, completion dump and directory history live in the same application support folder.
 
+### Optional start at login
+
+With `keep_ready=on`, macOS can launch the app in the background using `open -g ~/Applications/BoltTerm.app --args --standby`. This prepares one real shell, including its startup scripts, without showing a window. Use a one-shot login item only. ⌘Q fully quits the app. The next manual launch after quitting is a fresh process. Ordinary installs do not register a login item.
+
 ## Updates
 
 BoltTerm checks the public GitHub Releases redirect in the background after opening a window. It caches the most recent stable tag for a day. Hover over **Update ↗** to see the version. Click to view the release, then quit with ⌘Q and run the [installation command](../README.md#install-or-update) in Terminal. The app never installs an update automatically.
@@ -34,7 +44,7 @@ To disable checks, create an empty file named `no-update-check` in `~/Library/Ap
 
 ## Smart History
 
-Press **Ctrl+R** or **↑** at a zsh prompt. Start typing first to seed the search. The newest matching run of each command appears first. Type words in any order to narrow results. Matching ignores ASCII case. Select a row to see the working directory, exit code, duration and total number of runs across all scopes.
+Press **Ctrl+R** or **↑** at a zsh prompt. In BoltTerm, click a row to insert it for editing or click outside the sheet to dismiss. Other terminals keep the keyboard-driven text view. Start typing first to seed the search. The newest matching run of each command appears first. Type words in any order to narrow results. Matching ignores ASCII case. Select a row to see the working directory, exit code, duration and total number of runs across all scopes.
 
 | Key | Action |
 | --- | --- |

@@ -2,20 +2,34 @@ namespace boltterm
 
 // Drawing and hit testing use the same layout in points, including the
 // overflow control. The current tab always has a slot outside Find mode.
+priv const TOOLS_WIDTH:f64=178.0
+priv const TOOL_STEP:f64=33.0
+priv const MIN_TAB_WIDTH:f64=108.0
+
 @derive(Copy)
 priv struct TabStrip { left:f64,width:f64,first:u64,count:u64,add:f64 }
 priv fn tab_strip(d:Desk) -> TabStrip {
     let left=88.0
-    let end=d.w-(if d.mode==1 { 332.0 } else { 166.0 })
+    let end=d.w-(if d.mode==1 { 332.0 } else { TOOLS_WIDTH })
     let space=std.num.max(0.0,end-left-34.0)
     let n=d.tabs.len()
-    let available=std.num.max(0.0,space-(if n.to_f64()*117.0>space { 40.0 } else { 0.0 }))
-    let slots=std.num.min(n,std.f64.floor(available/117.0).to_u64())
-    let width=std.f64.floor(std.num.clamp(available/std.num.max(slots,1).to_f64(),117.0,220.0))
+    let available=std.num.max(0.0,space-(if n.to_f64()*MIN_TAB_WIDTH>space { 40.0 } else { 0.0 }))
+    let slots=std.num.min(n,std.f64.floor(available/MIN_TAB_WIDTH).to_u64())
+    let width=std.f64.floor(std.num.clamp(available/std.num.max(slots,1).to_f64(),MIN_TAB_WIDTH,144.0))
     // Choosing a visible tab must not slide its neighbors under the pointer.
     let first=if slots==0 { 0u64 } else { d.active/slots*slots }
     let count=std.num.min(slots,sub(n,first))
     TabStrip {left:left,width:width,first:first,count:count,add:left+width*count.to_f64()}
+}
+
+// Local title-bar coordinates. No mark when Find occupies the whole strip.
+priv fn focus_mark(d:Desk) -> Rect {
+    let bar=tab_strip(d)
+    if bar.count==0 { return Rect {x:0.0,y:8.0,w:0.0,h:2.0} }
+    let tab=d.tabs[d.active]
+    let span=(bar.width-28.0)/tab.panes.len().to_f64()
+    let x=bar.left+(d.active-bar.first).to_f64()*bar.width+12.0
+    Rect {x:x+span*tab.focus.to_f64(),y:8.0,w:span,h:2.0}
 }
 
 priv fn short_path(p:Pane,home:str) -> str {
@@ -73,16 +87,44 @@ priv fn search_icon(c:Canvas,x:f64,y:f64,ink:u32,fill:u32) needs { Draw } {
     pill(c,x+1.5,y+4.5,9.0,9.0,4.5,fill)
     for i in 0..5u64 { pill(c,x+9.0+i.to_f64(),y+3.0-i.to_f64(),2.0,2.0,1.0,ink) }
 }
+// Counter-clockwise arrow around a clock face, aligned with search and split.
+priv fn history_icon(c:Canvas,x:f64,y:f64,ink:u32,fill:u32) needs { Draw } {
+    pill(c,x+1.0,y,14.0,14.0,7.0,ink)
+    pill(c,x+2.5,y+1.5,11.0,11.0,5.5,fill)
+    box(c,x,y+3.5,3.5,3.5,fill)
+    pill(c,x,y+7.0,1.5,4.5,0.75,ink)
+    pill(c,x,y+7.0,5.0,1.5,0.75,ink)
+    pill(c,x+7.25,y+6.5,1.5,4.5,0.75,ink)
+    for i in 0..5u64 {
+        pill(c,x+7.25+i.to_f64()*0.6,y+6.25-i.to_f64()*0.4,1.5,1.5,0.75,ink)
+    }
+}
 priv fn plus_icon(c:Canvas,x:f64,y:f64,ink:u32) needs { Draw } {
     pill(c,x-6.0,y-0.75,12.0,1.5,0.75,ink)
     pill(c,x-0.75,y-6.0,1.5,12.0,0.75,ink)
 }
 priv fn keycap(c:Canvas,text:str,right:f64,y:f64,selected:bool) needs { Draw,Mac } {
-    let color=if selected { 0x365550u32 } else { 0x292f3au32 }
-    let glyphs=make_line(Draw.ui(appkit_class(c"NSFont"),11.5,0.15),text,if selected { 0xc5f6df } else { 0xbed0e3 })
+    let color=if selected { 0x31514au32 } else { 0x293534u32 }
+    let glyphs=make_line(Draw.ui(appkit_class(c"NSFont"),11.5,0.15),text,if selected { 0xc5f6df } else { 0xc0cece })
     defer Draw.free(glyphs)
     let width=std.f64.ceil(Draw.advance_line(glyphs,0,0,0))
     pill(c,right-width-14.0,y,width+14.0,21.0,5.0,color)
     Draw.position(c.context,right-width-7.0,y+6.5)
     Draw.draw_line(glyphs,c.context)
+}
+
+priv fn folder_outline(c:Canvas,x:f64,y:f64,ink:u32) needs { Draw } {
+    pill(c,x,y,14.0,9.5,2.0,ink)
+    pill(c,x,y+6.0,6.5,5.0,1.7,ink)
+    pill(c,x+1.25,y+1.25,11.5,7.0,1.0,STRIP)
+    box(c,x+1.25,y+7.0,4.0,2.75,STRIP)
+}
+priv fn adjustments(c:Canvas,x:f64,y:f64,ink:u32,fill:u32) needs { Draw } {
+    for row in 0..2u64 {
+        let cy=y+row.to_f64()*6.0
+        let cx=if row==0 { x+9.0 } else { x+4.0 }
+        pill(c,x,cy-0.75,13.0,1.5,0.75,ink)
+        pill(c,cx-2.5,cy-2.5,5.0,5.0,2.5,ink)
+        pill(c,cx-1.25,cy-1.25,2.5,2.5,1.25,fill)
+    }
 }
