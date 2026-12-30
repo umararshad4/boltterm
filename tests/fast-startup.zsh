@@ -70,3 +70,23 @@ env -i HOME="$tmp" PATH=/usr/bin:/bin ZDOTDIR="$root" TERM=xterm-256color \
     [[ ${(%%)PROMPT} != *"⎇"* ]] || exit 10
   '
 print "Fast prompt shows the folder and safely refreshes the branch."
+
+# The stock Personal fallback has no custom completion setup to preserve.
+mkdir "$tmp/stock"
+function personal_completion_test {
+  env -i HOME="$tmp/stock" PATH=/usr/bin:/bin ZDOTDIR="$root" TERM=xterm-256color \
+    TERM_PROGRAM=BoltTerm BOLTTERM_PROFILE=personal BOLTTERM_STATE="$tmp/stock" \
+    BOLTTERM_SMART_CD=0 /bin/zsh -di -c "$1"
+}
+personal_completion_test '
+  [[ $(bindkey "^I") == *"_boltterm_tab" ]] || exit 11
+  (( ! $+functions[compdef] )) || exit 12
+  _boltterm_complete
+  (( $+functions[compdef] )) || exit 13
+'
+print -r -- 'bindkey "^I" list-choices' > "$tmp/stock/.zshrc"
+personal_completion_test '
+  [[ $(bindkey "^I") == *"list-choices" ]] || exit 14
+  (( $+functions[compdef] )) || exit 15
+'
+print "Personal fallback defers completion and respects custom Tab bindings."

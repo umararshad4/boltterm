@@ -7,3 +7,19 @@ test "private and unsafe commands stay out of the store" {
         assert !recordable(value)
     }
 }
+
+test "narrowing preserves newest first order, metadata and literal multi-term matching" {
+    let hits:Vec<Hit>=[]
+    for cmd in ["echo CAFÉ","echo %_ café z","echo x café","%_ Café"] {
+        hits.push(Hit {cmd:cmd.clone(),cwd:"/repo",code:"0",ms:"1",count:"3"})
+    }
+    narrow(mut hits,"CaFé")
+    assert hits.len()==3
+    narrow(mut hits,"CaFé  %_")
+    assert hits.len()==2 && hits[0].cmd=="echo %_ café z" && hits[1].cmd=="%_ Café"
+    assert hits[0].count=="3"
+    narrow(mut hits,"CaFé  %_ z")
+    assert hits.len()==1 && hits[0].cmd=="echo %_ café z"
+    narrow(mut hits,"CaFé  %_ zz")
+    assert hits.is_empty()
+}

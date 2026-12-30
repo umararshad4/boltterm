@@ -65,9 +65,12 @@ if [[ $BOLTTERM_PROFILE == fast ]]; then
     [[ $ref != *[[:space:][:cntrl:]]* ]] || return 0
     psvar[9]=$ref
   } 2>/dev/null
-
-  # Pay for the completion registry on first Tab. ZLE keeps editing while
-  # normal history suggestions run without a completion subprocess.
+fi
+# Only defer the Personal fallback when no user startup file can depend
+# on early compinit. A configured Personal shell owns its bindings.
+if [[ $BOLTTERM_PROFILE == fast ]] ||
+   [[ $BOLTTERM_PROFILE == personal && ! -r $_bt_base/.zshrc &&
+      ! -r $_bt_base/.zshenv && ! -r $_bt_base/.zprofile && ! -r $_bt_base/.zlogin ]]; then
   function _boltterm_tab {
     _boltterm_complete
     bindkey '^I' expand-or-complete

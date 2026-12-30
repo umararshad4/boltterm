@@ -142,6 +142,8 @@ priv fn interact(db:u64,move f:Filter,native:bool) -> u8 needs { Sql,Tty } {
     let selected=0u64
     let hits:Vec<Hit>=[]
     let refresh=true
+    let appended=false
+    let complete_version=""
     let revision=0u64
     loop {
         let size=Size {}
@@ -149,7 +151,17 @@ priv fn interact(db:u64,move f:Filter,native:bool) -> u8 needs { Sql,Tty } {
         let width=std.num.max(12u64,size.cols.to_u64())-1
         let height=std.num.min(80u64,std.num.max(6u64,size.rows.to_u64())-5)
         if refresh || (selected>=hits.len() && !hits.is_empty()) {
-            hits=search(db,f,selected+height) ?? return 2
+            // Sample before the scan so a concurrent commit cannot mark
+            // stale results current. A full viewport may hide more matches.
+            let version=data_version(db)
+            if appended && !version.is_empty() && version==complete_version {
+                narrow(mut hits,f.query)
+            } else {
+                let limit=selected+height
+                hits=search(db,f,limit) ?? return 2
+                complete_version=if hits.len()<height { move version } else { "" }
+            }
+            appended=false
             if selected>=hits.len() { selected=std.num.max(1u64,hits.len())-1 }
             refresh=false
         }
@@ -193,7 +205,7 @@ priv fn interact(db:u64,move f:Filter,native:bool) -> u8 needs { Sql,Tty } {
             let n=if b<128 { 1u64 } else if b<224 { 2u64 } else if b<240 { 3u64 } else { 4u64 }
             for i in 1..n { data.push(read_byte()) }
             let ch=std.text.from_utf8(data) ?? continue
-            if printable(ch) { f.query.push(ch) }
+            if printable(ch) { f.query.push(ch); appended=true }
         } else { continue }
         selected=0; refresh=true
     }

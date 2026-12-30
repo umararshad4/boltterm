@@ -3,6 +3,30 @@ namespace recall
 priv struct Hit { cmd:str,cwd:str,code:str,ms:str,count:str }
 priv struct Filter { cwd:str,project:str,session:str,scope:u8=0,status:u8=0,query:str="" }
 
+// This connection only reads during interaction. Compare on the same
+// connection to detect commits by other shells. An error disables reuse.
+priv fn data_version(db:u64) -> str needs { Sql } {
+    provide { std.mem.Arena } {
+        let stmt=prepare(db,"PRAGMA data_version")
+        if stmt==0 { return "" }
+        defer { let _=Sql.done(stmt) }
+        if Sql.step(stmt)!=100 { return "" }
+        field(stmt,0)
+    }
+}
+
+// Appending text can only narrow the AND of literal substrings. Match
+// SQLite lower()'s ASCII folding and preserve the newest-first order.
+priv fn narrow(mut hits:Vec<Hit>,query:str) {
+    let terms=std.text.split_whitespace(std.text.ascii_lower_str(query))
+    hits.retain { hit =>
+        let command=std.text.ascii_lower_str(hit.cmd)
+        for term in terms {
+            if !command.contains(term) { break false }
+        } else { true }
+    }
+}
+
 // Use a newest-first scan. Only materialize enough distinct commands for
 // the current viewport. User input is always bound, never SQL syntax.
 priv fn search(db:u64,f:Filter,limit:u64) -> Option<Vec<Hit>> needs { Sql } {

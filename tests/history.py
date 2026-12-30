@@ -101,6 +101,18 @@ def main():
         with sqlite3.connect(db) as conn:
             assert conn.execute("SELECT count(*) FROM runs WHERE cmd='echo café-test'").fetchone()[0] == 2
             assert conn.execute("SELECT count(*) FROM runs WHERE cmd LIKE '%private%' OR cmd LIKE '%password%'").fetchone()[0] == 0
+        # Narrowing a complete result set must still see other shells' commits.
+        with Shell(dict(env, BOLTTERM_HISTORY_VIEW="focus")) as sh:
+            sh.until(b"BoltTermHistory;", b"\x12")
+            sh.until(b"|Z|", b"Z")
+            assert b"No matches" in sh.until(b"|ZQ|", b"Q")
+            with sqlite3.connect(db) as writer:
+                writer.execute("INSERT INTO runs(cmd,cwd,session,code,ms,stamp) VALUES(?,?,?,?,?,?)",
+                               ("echo zqx café", str(home), "peer", 0, 1, 100))
+            assert b"echo zqx" in sh.until(b"|ZQX|", b"X")
+            sh.until(b"No matches", b"!")
+            sh.until(b"echo zqx", b"\x7f")
+            sh.until(CLOSED, b"\x1b")
         # The import reads a separate database without editing it. Duplicate IDs,
         # credentials, deleted commands and agent rows must not leak into search.
         source = home / "old history.db"

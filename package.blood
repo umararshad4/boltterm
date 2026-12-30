@@ -1,6 +1,6 @@
 Package {
     name: "boltterm"
-    version: "0.6.0"
+    version: "0.6.1"
     toolchain: "0.0.23"
     entry: "boltterm.main"
     ffi: Ffi { symbols: [

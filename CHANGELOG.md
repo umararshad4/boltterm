@@ -4,6 +4,13 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-30
+
+### Changed
+
+- Smart History reuses complete results as you type. If another shell records a command, the next search checks the updated history. Changing filters or deleting text also refreshes results.
+- Personal starts faster on Macs without custom zsh startup files. The first Tab builds the completion registry. Existing shell configurations keep their own bindings.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added
@@ -130,7 +137,8 @@ BoltTerm runs on Apple Silicon Macs with macOS 15 or later. The ZIPs on [GitHub 
 - Truecolor text, Unicode, alternate screens, mouse reporting and bracketed paste for terminal applications.
 - Confirmation before multiline paste and protection against accidentally closing foreground jobs.
 
-[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/umararshad4/boltterm/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/umararshad4/boltterm/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/umararshad4/boltterm/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/umararshad4/boltterm/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/umararshad4/boltterm/compare/v0.3.0...v0.4.0
